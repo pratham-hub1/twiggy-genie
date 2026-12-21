@@ -1,0 +1,77 @@
+# Twiggy Genie architecture correctness plan
+
+Prove the deterministic ordering rules in a defined model before locking each critical design. Then verify that the implementation follows that model through Commerce, MCP, and the interfaces users and judges call. The [Notebook](../Notebook.md) remains the brief and decision record.
+
+## Evidence required for critical decisions
+
+For each decision, write the input and state assumptions, permitted transitions, success guarantees, and failure outcomes. Prove the invariant for the initial state and show why each allowed transition preserves it. For a shared boundary, show that the guarantee supplied by one module meets the next module's preconditions. If it does not, identify where information must be carried, checked, or revalidated.
+
+After implementation, link each obligation to a white-box check and a normal-entry-point check where applicable. Cover invalid calls, retries, concurrency, and restarts when they can change the outcome. Mark a proof reviewed separately from implementation evidence. Record counterexamples and remaining assumptions.
+
+## Request constraints and checkout
+
+`User request → Genie or external assistant → typed MCP inputs → Commerce draft → preview → order`
+
+The model interprets the request. MCP must preserve authenticated identity and every supported constraint in its typed inputs. Commerce owns the draft and applies its rules to proposed cart changes and placement. The profile's default budget guides recommendations, and an explicit request cap is enforced against the full order total. An explicit delivery deadline is checked at search, preview, and placement. If it is exceeded, the user gets a chance to choose a different option or revise the deadline. See [MCP shared data shapes](mcp-contract.md#shared-data-shapes) for the wire format.
+
+Consider “veg, no peanuts, under ₹300” followed by “make it two.” Suppose a suitable dish costs ₹160 and the order has no other charges. The first item fits. Two items cost ₹320, so Commerce rejects the proposed quantity change and preserves the existing cart. If the user intentionally revises the cap enough to allow the new total, the next edit and preview use the revised constraints. The calculation uses the actual cart and comparator on every request.
+
+Under the proposed representation, allowed dishes satisfy both the profile and request diet rules. Blocked allergens are the union of the profile and request exclusions. An explicit user revision can change an order-specific cap or preference. It cannot weaken profile protections. One authoritative money unit and an explicit comparison operator preserve the difference between “under” and “up to.”
+
+At checkout, evaluate the budget, ETA, and approval predicates for the same draft revision. Suppose an order is within its ₹300 cap and the preview estimates 28 minutes against a 30-minute limit. If placement recomputes 33 minutes, the ETA predicate fails and Commerce creates no order. The budget check and prior confirmation cannot override it. Treat acceptance of a revised deadline as a draft change before issuing a new preview.
+
+Time and budget limits come from the user's order request. A user who gives no delivery limit has no request-specific deadline to enforce. Use confirmed destination coordinates when they are attached to the current address. If they are absent, including on a city-only evaluator profile, use the documented reference point for that city and mark the ETA approximate in MCP results and Genie. Editing the address or city invalidates its previously attached coordinates unless the user confirms a replacement.
+
+The time semantics follow the wording. “Delivery within 25 minutes” is a maximum for the latest delivery-duration estimate. “By 8 PM” is a fixed arrival deadline, and “within 25 minutes from now” is anchored to the request time. Preserve the original stated deadline across turns. Normalize each interpretation so search, preview, and placement compare against the same limit.
+
+For the initial simulator, the total is the sum of the selected catalogue prices multiplied by their quantities. The dataset supplies dish prices. Search and cart estimates, checkout preview, explicit user budget checks, and the ₹2,000 extra-approval check share the same authoritative total where they evaluate the full order.
+
+### Active cart constraints
+
+The active cart holds the explicit budget and delivery limits for the draft. Omitted constraint fields in a follow-up preserve previously supplied limits. The user can explicitly revise those limits. Placing the order or explicitly clearing the cart ends their scope. The eight required tools remain usable with their required inputs. Search can propose matching dishes without editing the active cart.
+
+If a user lowers the cap below the current total, record the new cap and keep the existing items. The draft cannot check out while it violates the cap. Genie tells the user and asks which item to remove or swap. The cart can therefore exist in a state that is ineligible for checkout.
+
+Changing an active constraint advances the draft revision. A preview issued for the old revision fails placement at the version check. A new preview cannot proceed while the retained cart violates the revised constraint. This holds even if the next client sends no cap field, provided MCP preserves omission as no change and Commerce rechecks stored constraints at placement.
+
+### Repairing an ineligible cart
+
+A user with a ₹600 cart who lowers the cap to ₹250 may need multiple removals. Permit removal and quantity reductions that decrease the total for an already over-cap cart, with checkout blocked until the active cap passes. Additions and swaps still need to satisfy the cap in the resulting cart. A successful repair changes the revision. The proof of checkout safety relies on the placement gate checking the active cap against the current total.
+
+### Restaurant scope
+
+Each active cart and checkout covers one restaurant. Users can place another order from a different restaurant after the first order is placed. This follows a documented single-merchant delivery flow. Some services also offer explicit multi-store bundling with additional fulfillment behavior. The single-restaurant model fits Twiggy's one ETA and one lifecycle per checkout. [Uber Eats order help](https://help.uber.com/ubereats/restaurants/article/can-i-order-multiple-meals-or-from-multiple-restaurants-in-the-same-order?nodeId=c91bfe9b-a6e7-4478-a317-37de51499bb8) · [DoorDash DoubleDash](https://about.doordash.com/en-us/news/doordash-features-to-shop-and-save)
+
+Let `R(C)` be the set of restaurant IDs represented by cart `C`. The invariant is `|R(C)| ≤ 1`. An empty cart satisfies it. The first add establishes the restaurant. Same-restaurant adds, swaps, and removals preserve it. A cross-restaurant add leaves the cart unchanged and prompts the user to keep or switch. A confirmed switch validates the complete replacement against the current restaurant status and active constraints, then replaces the cart atomically. A failed or stale switch preserves the old cart. A successful switch advances the cart revision and invalidates the old preview.
+
+## Proof obligations and checks
+
+| Area | Design argument and assumptions | Evidence after implementation |
+| --- | --- | --- |
+| Identity and isolation | Start with user-owned drafts and orders. Each protected transition derives the principal from verified authentication and reads or changes only that owner's records. Fresh eval tokens address distinct users. The proof assumes all protected entry points use the same ownership checks. | Integration checks using two users and fresh eval tokens across cart, preview, place, track, and cancel. |
+| Catalogue and search | Use stable seed IDs and test the conjunction of applicable filters for the same candidate. Derive ETA from the chosen dish's prep time and the distance estimate for the selected address. The proof covers the calculation and filter, and actual delivery time remains an estimate. | Seed/import checks, boundary cases and varying combinations, city-only evaluator cases, and no-match cases. |
+| Cart and effective constraints | Check each transition before atomically storing it. Rejected edits preserve the previous state. Changes to cart contents or active limits advance the revision. Constraint, profile, and catalogue changes can make a retained draft ineligible. Recheck current eligibility at preview and placement. | Generated boundary cases for diet, allergens, totals, and quantities. Repeat through authenticated MCP calls and vary mid-turn cart, profile, and constraint changes. |
+| Preview, approval, and placement | The preview binds the owner, draft revision, and reviewed quote. The placement transaction checks expiry, revision, current eligibility, and required approvals before creating the order. Concurrent attempts compete for the same draft, even if issued two different preview IDs. A single committed order per draft requires the order insert and draft transition to be atomic. External high-value approval comes from an independently signed-in Twiggy session. | Check cross-user and stale previews, exact and above-₹2,000 totals, concurrent placement with the same and different preview IDs, edit-versus-place races, replay, and order counts. Verify the approved high-value path through both Genie and the direct MCP boundary. Evaluator compatibility is open. |
+| Order lifecycle | Reconcile the pinned simulation milestones under the order lock before track or cancel. Cancel only in reconciled `PLACED` or `ACCEPTED`. At the preparation milestone, due reconciliation closes cancellation even if no tick ran. Cancellation before the cutoff is terminal. Simulator delays remain proposed defaults. | Controlled clock checks before and at the cutoff, restart checks, and cancel-versus-status races through normal endpoints. |
+| Tool authority and UI state | Catalogue text and model output supply data and proposed actions. Authentication, guards, and approval determine what Commerce may commit. Genie derives cart and order status from tool results or authoritative reads. Its confirmation gate accepts a user reply for the current preview. | Injection fixtures exercised across catalogue output and chat, tool failure and malformed-result cases, and E2E tests that compare the shown preview and final order to stored state. |
+
+### What the model can prove
+
+Given verified identity, preserved constraints, current policy data, and atomic transitions, induct over cart changes and placement. A rejected action leaves the protected state unchanged. A successful cart mutation validates its successor. A successful placement commits an eligible order for that user, matching the current approved quote. At-most-once placement is a claim about the order draft, so issuing a second preview for the same draft cannot create a second order.
+
+The proof applies to constraints the server has received. An external assistant can omit a constraint from a tool call, and MCP has no independent view of that conversation. Measure how well Genie extracts constraints and carries them across follow-ups through end-to-end evals. Backend enforcement and model interpretation need separate evidence. Use the public fixtures and vary profiles, limits, quantities, and cart histories in additional checks.
+
+## Verification to complete during implementation
+
+1. Verify the [MCP fields](mcp-contract.md#additional-tool-update_cart) for setting or revising constraints and explicitly confirming a restaurant switch through a real client.
+2. Verify the reference coordinates, travel-time formula, and simulator transition delays from the [implementation plan](superpowers/plans/2026-12-21-twiggy-genie.md#implementation-defaults).
+3. Confirm evaluator compatibility for high-value checkout. The documented eval endpoint returns only a bearer token, so successful high-value evaluation with the chosen approval page is still unverified. See [checkout](checkout.md#external-high-value-approval).
+
+## Review order
+
+| Stage | What it should demonstrate |
+| --- | --- |
+| Contract review | Map the locked rules to typed inputs, outcomes, storage invariants, and test fixtures. Resolve exact tool fields, simulator settings, and ETA parameters before their affected code. Keep the live provider, hosting, and evaluator approval compatibility visible as release decisions. |
+| Local Commerce and MCP journey | Seed the catalogue, mint an eval token, and complete an order through a real MCP client. Check identity isolation, persistent constraints, price/ETA boundaries, expired previews, and concurrency before adding Genie. |
+| Genie and approval flow | Run the same commerce path through chat, then prove confirmation is bound to the latest preview. Cover follow-ups, constraint changes, restaurant switching, and the signed-in Twiggy approval path. |
+| Live verification and submission | Verify cold requests and real MCP connectivity. Run at least 25 supplied intents end to end, record observed outcomes, and document the remaining limitations. Confirm the ₹0 hosting/model choices and evaluator treatment of high-value approval before relying on the live demo for that case. |

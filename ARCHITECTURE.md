@@ -1,0 +1,97 @@
+# Twiggy Genie architecture
+
+Local implementation overview. See [verification evidence](docs/local-verification.md) and [run instructions](README.md). The [Notebook](Notebook.md) is the decision record. The [visual walkthrough](docs/workflow-walkthrough.md) traces the three pieces with seed data. The [workflow proofs](docs/workflow-proofs.md) state the design guarantees, their assumptions, and the evidence to collect once the [implementation plan](docs/superpowers/plans/2026-12-21-twiggy-genie.md) is authorized.
+
+## Deployment and request paths
+
+Twiggy runs as one deployable TypeScript application. Express serves the API, the MCP endpoint, and the React/Vite production bundle. PostgreSQL accessed through Drizzle holds durable state. The project uses the official MCP TypeScript SDK. Genie uses a server-configured provider, model ID, endpoint, and credential. Local provider trials, the live model, and ₹0 hosting are separate choices.
+
+```mermaid
+flowchart LR
+  Visitor["Twiggy user"] --> UI["React/Vite chat and live cart"]
+  Visitor --> Approval["Twiggy sign-in and approval page"]
+  External["External assistant / MCP Inspector"] --> MCP["Express /mcp"]
+  UI --> Genie["Genie server / chat and confirmation"]
+  Genie --> Model["Configured tool-calling LLM"]
+  Genie -->|"MCP client with user's token"| MCP
+  Genie -.->|"After second reply, use signed-in authority"| Identity
+  Approval --> Identity["Web identity and approval boundary"]
+  MCP --> Commerce["Commerce services and domain rules"]
+  Identity --> Commerce
+  Commerce --> DB[("PostgreSQL")]
+```
+
+Genie and external clients take the same tool path for commerce actions. The Commerce API and web approval boundary are additional entry points to the same domain services. Tool output is projected into Genie chat and the cart panel. Only Commerce can commit a cart or order change.
+
+## Modules and responsibilities
+
+| Module | Owns | Boundary contract |
+| --- | --- | --- |
+| **Identity** | Signup, login, sessions, MCP tokens, and fresh evaluator profiles. | Resolve credentials to one authenticated principal. Web approval authority is separate from an MCP bearer token. No caller-supplied owner ID replaces the authenticated principal. |
+| **Catalogue and ETA** | Seeded restaurants and dishes, exact catalogue IDs, filtering, restaurant availability, and a shared distance-based ETA calculator. | Search returns dish-level witnesses for combined filters. Menu results represent availability and safety separately. City-reference estimates are explicitly marked approximate. |
+| **Cart** | One active draft per user, one restaurant per nonempty draft, quantities, active constraints, and draft revision. | A write validates the proposed change and applies it atomically. Rejected changes leave the draft unchanged. Explicitly tightened limits can leave the existing items visible while blocking checkout. |
+| **Checkout and approval** | Preview snapshots, 5-minute expiry, quote checks, and qualifying user approvals. | Create an order only for an eligible current draft and required approval. Above ₹2,000, a verified additional acknowledgement is required. Virtual checkout does not depend on a payment service. |
+| **Orders and simulator** | Immutable order contents, current lifecycle status, cancellation, and replay lookup. | Exactly one order per successful draft finalization. Report replay success only for the winning confirmation ID. Apply due stages under the order lock before deciding whether cancellation is available. |
+| **MCP adapter** | Streamable HTTP, typed tool inputs and results, and mapping domain failures into tool responses. | Preserve authenticated principal, options, and errors when calling Commerce. Return the authoritative result. [MCP contract](docs/mcp-contract.md) |
+| **Genie orchestrator and web UI** | Conversation state, user confirmations, MCP client calls, streamed replies, and presentation of the live cart. | Detect whether context resolves an item reference, otherwise ask one question. An earlier reply or model-produced text cannot advance the current preview's confirmation state. |
+| **Eval runner** | Replaying original intents, tracking outcomes and usage, and reporting rubric metrics. | Compare messages, tool outcomes, and persisted order state. Preserve original fixtures and report catalogue mismatches. Separate scenario conformance from measured language-model performance. |
+
+The Commerce API includes identity and profile endpoints and restaurant, menu, cart, and order operations. The required `POST /api/eval/token` is a concrete contract. A signed-in user can issue a user-scoped MCP token for an external client. Genie's server obtains its own scoped credential for the same user and keeps it outside the browser and model context. Neither credential provides web approval authority. REST handlers and MCP handlers call the same services with the same validated values.
+
+The normal profile form captures delivery address text and a supported city. It can also save a delivery coordinate the user explicitly confirms, for example from an optional device-location action. An address or city change discards the previous coordinate unless a new coordinate is confirmed for that address. Without confirmed coordinates, use the saved city's reference point and report an approximate ETA. The city-only evaluator profile uses the same approximate path. Free text is kept as the address and does not imply geocoding.
+
+## Durable state and transaction boundaries
+
+| Record | Identity and state retained |
+| --- | --- |
+| User and profile | Stable user ID, authentication identities, diet, declared allergens, default budget, and delivery location. Evaluator signup always allocates a fresh owner. |
+| Restaurant and dish | Original dataset IDs and relationships, current availability and safe structured attributes. Search and display projections exclude uncontrolled descriptions from the agent-facing tool payload. |
+| Draft and lines | Draft ID, owner, revision, restaurant, items, quantities, explicit order constraints, and active/finalized state. An empty draft may retain its limits until explicitly cleared. A successful actual change advances the revision. |
+| Preview | Opaque confirmation ID mapped to owner, draft ID, draft revision, reviewed semantic quote, issue timestamp, and expiry. Compare stable reviewed facts such as item identities, quantities, price, restaurant, and fulfillment destination. Store the reviewed ETA duration separately from the moving arrival timestamp. |
+| Approval | Owner, preview identity, draft revision, reviewed total, and authenticated approval provenance. The approval expires with its preview and cannot move to a new preview. |
+| Order | Order ID, source draft ID, winning confirmation ID, owner, frozen items and prices, reviewed total and destination, pinned simulator milestones, and current simulator status. Order content and the mutable lifecycle state have separate responsibilities. |
+| Add retry and chat state | Bounded records as needed to recover a lost response and to track a specific preview's expected user action. The cart and order truth stays in Commerce even if chat state is lost or an agent stops. |
+
+**Local PostgreSQL approach.** Use a unique, non-null source draft identifier on orders. Serialize modifications to an existing draft through its row, and enforce one active draft per owner in storage. In the placement transaction, lock the draft for writing and hold compatible locks on the authoritative profile, restaurant, dish, and approval records read for the decision. Use a consistent lock order. Any separate record that can change eligibility must be covered by that policy or an equivalent demonstrated transaction strategy. Finalize the draft and insert the order together. Retry only a whole transaction known to have rolled back. Resolve ambiguous client timeouts using the same placement reference and persisted order. [PostgreSQL constraints](https://www.postgresql.org/docs/current/ddl-constraints.html) · [PostgreSQL row locks](https://www.postgresql.org/docs/current/explicit-locking.html#LOCKING-ROWS)
+
+Read fresh server time after obtaining the required locks. Use it for expiry, delivery-deadline checks, and the placement decision timestamp. Eligibility validation and order creation belong to the same transaction. A delayed network response does not shift that timestamp.
+
+## Normal journeys and failure recovery
+
+| Journey | Successful path and failure boundary |
+| --- | --- |
+| **Search and menu** | Resolve location, apply typed request and profile filters, and return restaurants backed by matching dishes. A search limit alone does not write to a cart. If no match satisfies all relevant filters, return an empty result and let Genie explain or ask about alternatives. |
+| **Add, edit, and switch** | The first add can attach request constraints to the draft. Subsequent actions preserve them unless explicitly revised. Set quantities by exact cart line. Increasing a line's quantity rechecks its current diet and allergen eligibility as an add. Reject a mixed-restaurant add and ask before replacement. An approved switch is one mutation, keeping the old cart if the replacement cannot be committed. |
+| **Repair an over-cap cart** | Apply the new cap, retain items, and invalidate the old preview. Removals and quantity decreases can reduce an overage in stages. Preview and placement remain blocked until eligibility is restored. |
+| **Ordinary checkout** | Show an eligible preview. Genie waits for the actual user's confirmation. On placement, re-read the current draft and qualifying quote. A stale preview, expired reference, invalid selection, or exceeded deadline creates no order. An authenticated replay can report the existing order. |
+| **High-value checkout** | Genie accepts a second authenticated reply only in response to a distinct second prompt issued after the first reply, both for the same preview. The trusted signed-in chat handler then persists matching Commerce approval through the web-authorized service and only then dispatches MCP placement. External MCP obtains the same approval record through the Twiggy page. The first confirmation in an external chat remains the client's responsibility. |
+| **Track and cancel** | Track, cancel, and simulator ticks reconcile due transitions under the order lock at a fresh decision time. A cancel at or after the scheduled preparation cutoff cannot succeed even if the stored status was earlier. Return the reconciled snapshot. Mark the tracking timeline as accelerated simulation. Its milestones are separate from the distance-based delivery estimate reviewed at checkout. |
+| **Client interruption** | A transport or model error is a failed or uncertain response, not proof of an order. Recover via the recorded checkout reference and authoritative cart/order state. Do not infer success from chat text. |
+
+The first-party preview and approval page fetch and display the immutable delivery snapshot for the exact owner-bound preview. Tool outputs expose only the destination city and location basis. A later profile edit is checked at checkout and can invalidate approval of the earlier destination.
+
+## Verification map
+
+- **Commerce checks** exercise catalogue integrity, paise arithmetic, eligibility, version checks, atomic cart repair and switch, expiry, replay, and cancellation races.
+- **MCP checks** exercise discovery, required call shapes, auth isolation, correct tool result mapping, and direct high-value denial without approval. Include two concurrent previews for one draft.
+- **Genie checks** exercise actual conversation state, ambiguity, quantity and swap follow-ups, preview rendering, confirmation, and recovery when the provider fails after a tool call. Compare the visible cart and order facts with Commerce state.
+- **Live and eval checks** cover fresh evaluator tokens and a real external MCP client, first calls after idle, standard and denied workflows, and at least 25 original intents with the required metrics. See [workflow proofs](docs/workflow-proofs.md) and [edge cases](docs/edge-cases.md).
+
+## Verification and release checks
+
+| Item | What remains |
+| --- | --- |
+| **MCP wire contract** | Confirm proposed fields against the brief and real-client behavior. The delivery constraint carries the comparison operator so an inclusive limit and strict limit remain distinct across layers. |
+| **ETA and simulator** | The cart uses maximum item prep plus estimated travel, rounded conservatively. Test the seed-derived city references, initial travel factor, and pinned simulator delays specified in the implementation plan. |
+| **Checkout details** | Show a fresh preview if ETA increases, even if the hard delivery limit still passes. The approval page view must have no side effect. Its approval action needs independent same-owner login and a protected explicit submission. Confirm successful evaluator completion above ₹2,000 with that boundary. The documented eval token alone cannot complete that flow. |
+| **Deployment and scoring** | Confirm a ₹0 host and eligible live provider and quota. Decide how catalogue fixture mismatches are reported. Keep implementation verification separate from design review. |
+
+## Local implementation notes
+
+The compiled listener binds only to 127.0.0.1. The Express app mounts JSON operations at `POST /api/commerce/<tool>` for web sessions and Streamable HTTP at `/mcp` for bearer clients. Both use the same typed tool definitions. The web cart reads the shared view and ignores responses that began before a newer local turn. The UI loads the saved destination separately from `GET /api/approval/<id>`. Only a same-origin authenticated POST with explicit approval records the page decision.
+
+The server keeps a bounded conversation per owner in PostgreSQL. One Express process serializes turns for that owner. The configured model proposes a typed action via a streamed function call. Local offline mode supplies a rule-based proposal instead. Genie validates proposals and uses a short-lived same-owner credential for its SDK requests. The model cannot call the approval service or advance a confirmation. The dispatcher persists the authorized placement reference before sending it. After an interrupted response, Commerce can resolve only an exact owner and winning confirmation match. Genie then tracks that order through MCP. Horizontal replication of the chat dispatcher would require shared turn serialization.
+
+The server streams tool progress and server-composed response text to the browser. Stored addresses and private coordinates do not enter the model context or the MCP review payload. Chat messages are sent as entered when a model is configured. Keep personal details in the profile form. Delivery uses the city reference by default. The default cost-free flow makes no model request.
+
+The evaluator sends each fixture through the signed-in HTTP route. The scorer independently reads seed data and checks stored orders, cart changes and confirmation events. See the [verification record](docs/local-verification.md) for the conditions under which results were observed.
