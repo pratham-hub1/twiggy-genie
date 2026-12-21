@@ -24,6 +24,7 @@ This is the project's decision record. Use it to recover the current scope, the 
 - [Feedback review checklist](#feedback-review-checklist) for model decisions, evidence, safety, recovery and baseline comparisons. Use F1–F8 at design review and again after integration.
 - [Genie review evidence](docs/genie-review-evidence.md) for R1–R6 and E1–E4, counterexamples and the original dataset comparison.
 - [Proposed investigation design](docs/superpowers/specs/2026-12-21-genie-investigation-design.md) and [conditional proofs](docs/genie-investigation-proofs.md) for the individual changes and the complete ordering path.
+- [Revised implementation plan](docs/superpowers/plans/2026-12-21-genie-investigation.md) for the next eight test-first checkpoints. The original plan remains the historical baseline.
 - [Checkout contract](docs/checkout.md) for checkout invariants, the high-value approval decision, and what the MCP boundary can enforce.
 - [Edge cases and verification scenarios](docs/edge-cases.md) for the locked cart update contract, dataset findings, and categorized checks across the product.
 - [Architecture correctness plan](docs/correctness-plan.md) for proof obligations, assumptions, and checks across Commerce, MCP, and Genie.
@@ -133,9 +134,9 @@ Record expected behavior before coding the tricky paths. Link architecture, deta
 
 **Baseline for future reviews.** At `d54f162`, [local evidence](docs/local-verification.md) and [offline results](docs/evidence/offline-intents.json) cover the original implementation. The 40 supplied cases contain 13 distinct prompt texts. The reported 40 correct local outcomes include 17 fulfilled requests. They establish neither general language accuracy nor a model comparison. Original cases 5 and 6 did not exercise their intended high-value and injection checks. Keep the supplemental cases separate.
 
-**Direction chosen on 21 December 2026.** The user chose bounded model-directed investigation over a fixed bundle of reads. Genie can request missing evidence within limits and propose a selection. Trusted code retains control of cart permissions and checkout. Browsing remains read-only. The detailed design is under review. The original implementation and its recorded results remain the baseline.
+**Direction chosen on 21 December 2026.** The user chose bounded model-directed investigation over a fixed bundle of reads. Genie can request missing evidence within limits and propose a selection. Trusted code retains control of cart permissions and checkout. Browsing remains read-only. The user authorized detailed planning conditional on the [F1–F8 design review](docs/superpowers/specs/2026-12-21-genie-investigation-design.md#feedback-acceptance-review). All eight rows passed at design scope. The revised implementation and its real-model comparison are pending.
 
-**Proposed under delegated judgement.** For an implicit request, present a selection before changing the draft. Keep a replacement-only cap separate until the switch is accepted. Apply an explicit current-draft limit immediately. If a displayed price changes before the write, stop and show revised terms. The [design](docs/superpowers/specs/2026-12-21-genie-investigation-design.md#switching-and-changed-offers) specifies an optional guard that leaves the published evaluator flow intact.
+**Design choices under delegated judgement.** For an implicit request, present a selection before changing the draft. Keep a replacement-only cap separate until the switch is accepted. Apply an explicit current-draft limit immediately. If a displayed price changes before the write, stop and show revised terms. The [design](docs/superpowers/specs/2026-12-21-genie-investigation-design.md#switching-and-changed-offers) specifies an optional guard that leaves the published evaluator flow intact.
 
 ## Current status
 
