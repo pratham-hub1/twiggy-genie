@@ -1,0 +1,209 @@
+import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
+import { sql } from "drizzle-orm";
+import { z } from "zod";
+import { db, clock, type Tx } from "../db/client.js";
+import { lockProfile, type Principal } from "../identity/service.js";
+import { constraints, budget, normalize } from "../catalogue/service.js";
+import { delivery } from "../catalogue/eta.js";
+import { allergens, diet, fail, label } from "../values.js";
+import { active, type Draft } from "./draft.js";
+import { evaluateCart, loadKitchen } from "./policy.js";
+export const version = z.strictObject({
+  cart_id: label,
+  revision: z.int().nonnegative(),
+});
+const quantity = z.int().min(1).max(100),
+  line_id = label,
+  dish_id = label;
+export const add = z.strictObject({
+  dish_id,
+  quantity: quantity.default(1),
+  expected_cart: version.nullable().optional(),
+  request_id: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{1,128}$/)
+    .optional(),
+  initial_constraints: constraints.optional(),
+});
+const patch = z
+  .strictObject({
+    diet: diet.nullish(),
+    budget: budget.nullish(),
+    delivery: delivery.nullish(),
+    exclude_allergens: allergens.nullish(),
+  })
+  .refine((x) => Object.keys(x).length > 0);
+export const update = z.strictObject({
+  cart_id: label,
+  expected_revision: z.int().nonnegative(),
+  change: z.discriminatedUnion("kind", [
+    z.strictObject({ kind: z.literal("set_quantity"), line_id, quantity }),
+    z.strictObject({ kind: z.literal("remove_item"), line_id }),
+    z.strictObject({
+      kind: z.literal("swap_item"),
+      line_id,
+      dish_id,
+      quantity: quantity.optional(),
+    }),
+    z.strictObject({ kind: z.literal("set_constraints"), constraints: patch }),
+    z.strictObject({
+      kind: z.literal("switch_restaurant"),
+      dish_id,
+      quantity: quantity.default(1),
+    }),
+    z.strictObject({ kind: z.literal("clear_cart") }),
+  ]),
+});
+function append(d: Draft, id: string, quantity: number) {
+  const existing = d.lines.find((l) => l.dish_id === id);
+  if (existing) existing.quantity += quantity;
+  else d.lines.push({ line_id: randomUUID(), dish_id: id, quantity });
+}
+async function save(tx: Tx, d: Draft) {
+  const lines = JSON.stringify(d.lines),
+    limits = JSON.stringify(d.limits);
+  await tx.execute(
+    sql`insert into drafts(id,owner,revision,lines,limits) values(${d.id},${d.owner},${d.revision},${lines},${limits}) on conflict(id) do update set revision=excluded.revision,lines=excluded.lines,limits=excluded.limits`,
+  );
+}
+export async function viewCart({ owner }: Principal) {
+  return db.transaction(async (tx) => {
+    const p = await lockProfile(tx, owner),
+      d = await active(tx, owner);
+    return d
+      ? evaluateCart(d, p, await loadKitchen(tx, d), await clock(tx)).cart
+      : null;
+  });
+}
+export async function addToCart(
+  { owner }: Principal,
+  input: z.input<typeof add>,
+) {
+  const cmd = add.parse(input),
+    key = cmd.request_id,
+    expected = cmd.expected_cart;
+  return db.transaction(async (tx) => {
+    const p = await lockProfile(tx, owner),
+      old = await active(tx, owner);
+    if (key) {
+      const [receipt] = (
+        await tx.execute(
+          sql`select draft,command from receipts where owner=${owner} and key=${key} and expires>clock_timestamp()`,
+        )
+      ).rows;
+      if (receipt) {
+        if (!isDeepStrictEqual(receipt.command, cmd))
+          fail("REQUEST_ID_CONFLICT");
+        if (!old || old.id !== receipt.draft) fail("STALE_CART");
+        return evaluateCart(old, p, await loadKitchen(tx, old), await clock(tx))
+          .cart;
+      }
+    }
+    if (
+      expected === null
+        ? !!old
+        : expected &&
+          (expected.cart_id !== old?.id || expected.revision !== old.revision)
+    )
+      fail("STALE_CART");
+    if (old && cmd.initial_constraints) fail("CONSTRAINTS_ALREADY_SET");
+    const d: Draft = old ?? {
+      id: randomUUID(),
+      owner,
+      revision: 0,
+      lines: [],
+      limits: cmd.initial_constraints ?? {},
+    };
+    append(d, cmd.dish_id, cmd.quantity);
+    d.revision++;
+    const cart = evaluateCart(
+      d,
+      p,
+      await loadKitchen(tx, d),
+      await clock(tx),
+    ).requireEligible();
+    await save(tx, d);
+    if (key)
+      await tx.execute(
+        sql`insert into receipts values(${owner},${key},${JSON.stringify(cmd)},${d.id},clock_timestamp()+interval '24 hours') on conflict(owner,key) do update set draft=excluded.draft,command=excluded.command,expires=excluded.expires`,
+      );
+    return cart;
+  });
+}
+export async function updateCart(
+  { owner }: Principal,
+  input: z.input<typeof update>,
+) {
+  const { change: c, cart_id, expected_revision } = update.parse(input);
+  return db.transaction(async (tx) => {
+    const p = await lockProfile(tx, owner),
+      d = await active(tx, owner);
+    if (!d || cart_id !== d.id) fail("CART_NOT_FOUND");
+    if (expected_revision !== d.revision) fail("STALE_CART");
+    if (c.kind === "clear_cart") {
+      await tx.execute(
+        sql`update drafts set active=false,revision=revision+1 where id=${d.id}`,
+      );
+      return null;
+    }
+    const k = await loadKitchen(tx, d, "dish_id" in c ? c.dish_id : undefined);
+    const before = structuredClone(d);
+    let check = false;
+    if (c.kind === "set_constraints") {
+      const merged = { ...d.limits, ...c.constraints };
+      d.limits = constraints.parse(
+        Object.fromEntries(
+          Object.entries(merged).filter(([, v]) => v !== null),
+        ),
+      );
+      if (d.limits.exclude_allergens)
+        d.limits.exclude_allergens = d.limits.exclude_allergens.map(normalize);
+    } else if (c.kind === "switch_restaurant") {
+      if (
+        !d.lines.length ||
+        k.dish(d.lines[0].dish_id).restaurant_id ===
+          k.dish(c.dish_id).restaurant_id
+      )
+        fail("INVALID_ARGUMENT");
+      d.lines = [];
+      append(d, c.dish_id, c.quantity);
+      check = true;
+    } else {
+      const line =
+        d.lines.find((l) => l.line_id === c.line_id) ??
+        fail("CART_LINE_NOT_FOUND");
+      if (c.kind === "set_quantity") {
+        check = c.quantity > line.quantity;
+        line.quantity = c.quantity;
+      } else if (c.kind === "remove_item")
+        d.lines.splice(d.lines.indexOf(line), 1);
+      else {
+        const current = k.dish(line.dish_id).restaurant_id,
+          requested = k.dish(c.dish_id).restaurant_id;
+        if (current !== requested)
+          fail("RESTAURANT_SWITCH_REQUIRED", {
+            current_restaurant_id: current,
+            requested_restaurant_id: requested,
+          });
+        const other = d.lines.find(
+          (l) => l !== line && l.dish_id === c.dish_id,
+        );
+        if (other) {
+          other.quantity += c.quantity ?? line.quantity;
+          d.lines.splice(d.lines.indexOf(line), 1);
+        } else {
+          line.dish_id = c.dish_id;
+          line.quantity = c.quantity ?? line.quantity;
+        }
+        check = true;
+      }
+    }
+    const changed = !isDeepStrictEqual(before, d);
+    if (changed) d.revision++;
+    const result = evaluateCart(d, p, k, await clock(tx));
+    if (check) result.requireEligible();
+    if (changed) await save(tx, d);
+    return result.cart;
+  });
+}

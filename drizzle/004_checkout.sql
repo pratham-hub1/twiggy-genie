@@ -1,0 +1,4 @@
+create table previews(id text primary key,owner uuid not null references accounts,draft uuid not null references drafts,revision int not null,cart jsonb not null,destination jsonb not null,issued bigint not null,expires bigint not null);
+create table approvals(preview text primary key references previews,owner uuid not null references accounts,draft uuid not null references drafts,revision int not null,total bigint not null,provenance text not null,approved bigint not null);
+create table orders(id text primary key,owner uuid not null references accounts,draft uuid unique not null references drafts,confirmation text unique not null references previews,snapshot jsonb not null,destination jsonb not null,schedule int[] not null,status text not null,updated text not null);
+create index orders_owner on orders(owner);
