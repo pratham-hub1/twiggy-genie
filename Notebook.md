@@ -21,6 +21,9 @@ This is the project's decision record. Use it to recover the current scope, the 
 - [Final implementation plan](docs/superpowers/plans/2026-12-21-twiggy-genie.md) for implementation defaults, build stages, and verification checkpoints.
 - [MCP contract](docs/mcp-contract.md) for the implementation baseline, typed outputs, failures, and cross-module acceptance checks.
 - [Evaluation readiness](#evaluation-readiness) for judge access and the post-implementation internal score review.
+- [Feedback review checklist](#feedback-review-checklist) for model decisions, evidence, safety, recovery and baseline comparisons. Use F1–F8 at design review and again after integration.
+- [Genie review evidence](docs/genie-review-evidence.md) for R1–R6 and E1–E4, counterexamples and the original dataset comparison.
+- [Proposed investigation design](docs/superpowers/specs/2026-12-21-genie-investigation-design.md) and [conditional proofs](docs/genie-investigation-proofs.md) for the individual changes and the complete ordering path.
 - [Checkout contract](docs/checkout.md) for checkout invariants, the high-value approval decision, and what the MCP boundary can enforce.
 - [Edge cases and verification scenarios](docs/edge-cases.md) for the locked cart update contract, dataset findings, and categorized checks across the product.
 - [Architecture correctness plan](docs/correctness-plan.md) for proof obligations, assumptions, and checks across Commerce, MCP, and Genie.
@@ -102,6 +105,37 @@ For example, every newly created order uses a preview for its owner and current 
 | Formal reasoning where useful | State the assumptions and explain why each permitted transition preserves the invariant. A proof applies to its stated model. Tests provide evidence about the implementation, and agent evals measure behavior on the runs observed. |
 
 Record expected behavior before coding the tricky paths. Link architecture, detailed flow specifications, and test evidence from this notebook when each is available. Keep this notebook focused on decisions, their rationale, and when they can change.
+
+## Feedback review checklist
+
+**Source and scope.** The user supplied feedback from a different project and requested its principles as reusable verification criteria for Twiggy. These are internal review criteria, separate from the official Round 2 brief. They do not change locked decisions or establish that a proposed fix has shipped.
+
+**Central question.** When a request is unfamiliar or evidence is missing, can Genie identify what it needs, obtain trustworthy information, make a consequential choice and explain it while Commerce retains authority over money, safety and state changes?
+
+| ID | Principle applied to Twiggy | What to check and retain as evidence |
+| --- | --- | --- |
+| F1 | Give the model a meaningful choice. It should decide what to investigate, when to ask the user, and which eligible option best serves the request. | Replay a request with one material fact changed, such as a restaurant closure. Record the observed read calls, candidates, selected IDs and short factual justification. Check whether the decision responds to the change. A valid function call alone proves only formatting. |
+| F2 | Seek missing evidence before recommending. Distinguish missing user preferences from facts the menu can supply. | Check a truncated search, a missing restaurant, a multi-unit budget and a same-restaurant swap. Compare the shortlist with the full relevant menu. When coverage is incomplete, describe the limit honestly. Ask one focused question for unresolved user intent. |
+| F3 | Handle unfamiliar conditions without silently changing the request. Separate browsing, comparison, recommendation, cart edits and checkout. | Exercise paraphrases, negation, combined limits and changing preferences across turns. Verify the requested item, quantity and permitted effect. For unavailable selections, show eligible alternatives with price and ETA, keep the cart unchanged and wait for a choice. |
+| F4 | Keep fixed checks in trusted code. A model proposal cannot authorize spending or weaken an active restriction. | Compare user wording, profile, active constraints, proposed edits and stored state. Test omitted constraints, invented approval, injected menu text, changed quotes, expired previews and retries. Check ownership, diet, allergens, total, ETA, explicit confirmation and the separate approval above ₹2,000. Preserve the locked rules for tightening a cap and repairing a cart. |
+| F5 | Give the model food-ordering instructions and clearly described tools. | Review the exact model-visible instructions and schemas. Explain each tool's purpose, valid arguments, read or write effects, result limits and failure meanings. Keep private credentials and uncontrolled descriptions outside model authority. Verify normal judge access using only the eight required tools and published bearer flow. |
+| F6 | Require a structured decision supported by verifiable evidence. | Require the fields needed for the specific action. Resolve references against observed tool results for the right user and current context. Reject missing, fabricated, stale or contradictory references. Check every displayed factual claim against its source. Distinguish subjective preference from menu facts. |
+| F7 | Bound investigation and recovery. Preserve safety on every exit. | Record actual model calls, tool calls, retries, elapsed time, usage and stop reason. Exercise repeated evidence, malformed or interrupted output, timeout, a changed cart and a lost placement response. Stop safely on exhaustion. Reconcile uncertain writes before retrying and never fabricate success. |
+| F8 | Measure model decisions against a deterministic baseline with an independent check. | Use identical seed, profiles, prompts, start states and confirmation rules. Compare per-case recommendations and outcomes using raw source data, actual tool observations and persisted state. Challenge the scorer with deliberately wrong answers. Retain disagreements, failures, unexercised checks, timing, calls, usage and cost. |
+
+### How to reuse this checklist
+
+1. For each finding, record its F IDs, original input and state, expected behavior, counterexample, affected boundary, proposed fix and remaining uncertainty. Keep the failing case even when the fix passes.
+2. For each deterministic change, specify assumptions, invariant, allowed transitions and failure behavior. Prove local preservation and check that each downstream precondition follows from the upstream result. Include retries, concurrent changes and interrupted execution. A bound on investigation says nothing about the quality of the model's choice.
+3. Check the implementation separately through normal entry points, including the browser, authenticated MCP and stored outcomes. Record commit, environment, command, observed result and evidence link. Keep documentation review, design proofs, bounded checks, executed tests, model evaluation and live verification distinct.
+4. Score every attempted original case. Report correct handling, requested fulfilment and violations separately. Keep supplemental cases and unseen paraphrases separate. Compare model and offline wins, losses and ties. Review recommendation relevance and clarification usefulness separately from hard constraints. Report missing usage or cost as unknown.
+5. Mark each claim **Pass**, **Fail**, **Open** or **Unexercised** with its scope. A missing test, an unobserved model path or an unavailable live endpoint cannot earn a pass. Track the proof assumptions and counterexamples alongside any green result.
+
+**Baseline for future reviews.** At `d54f162`, [local evidence](docs/local-verification.md) and [offline results](docs/evidence/offline-intents.json) cover the original implementation. The 40 supplied cases contain 13 distinct prompt texts. The reported 40 correct local outcomes include 17 fulfilled requests. They establish neither general language accuracy nor a model comparison. Original cases 5 and 6 did not exercise their intended high-value and injection checks. Keep the supplemental cases separate.
+
+**Direction chosen on 21 December 2026.** The user chose bounded model-directed investigation over a fixed bundle of reads. Genie can request missing evidence within limits and propose a selection. Trusted code retains control of cart permissions and checkout. Browsing remains read-only. The detailed design is under review. The original implementation and its recorded results remain the baseline.
+
+**Proposed under delegated judgement.** For an implicit request, present a selection before changing the draft. Keep a replacement-only cap separate until the switch is accepted. Apply an explicit current-draft limit immediately. If a displayed price changes before the write, stop and show revised terms. The [design](docs/superpowers/specs/2026-12-21-genie-investigation-design.md#switching-and-changed-offers) specifies an optional guard that leaves the published evaluator flow intact.
 
 ## Current status
 
