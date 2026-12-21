@@ -1,5 +1,7 @@
 # Local verification
 
+This record covers the original build imported at `d54f162`. Task numbers below refer to the [archived plan](superpowers/plans/2026-12-21-twiggy-genie.md). See [review findings](genie-review-evidence.md) and the [verification matrix](correctness-plan.md#verification-matrix) for limitations and unexecuted changes.
+
 Run on Windows with Node 24.16.0, npm 12.2.0 and PostgreSQL 16.11 before the initial Git import. The verified source fingerprint is SHA-256 15203414f853682659893260ac852a5df9731b1c5a3c9aeadbd43e8adc9a07f2. Hash the sorted relative paths with forward slashes, each followed by a zero byte and its file bytes, for server, scripts, web, tests, drizzle, package.json, package-lock.json, tsconfig.json, tsconfig.server.json, vite.config.ts and vitest.config.ts. Tests use a dedicated database called twiggy_test. No live endpoint was involved.
 
 ## Observed local checks

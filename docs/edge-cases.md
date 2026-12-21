@@ -4,14 +4,14 @@ The [Notebook](../Notebook.md) is the decision record and index. The official br
 
 ## Cart updates
 
-The behavior in this section is locked. Tool schema field names and error shapes are open.
+The behavior in this section is locked. The [MCP contract](mcp-contract.md) defines current fields and error shapes. The [verification matrix](correctness-plan.md#verification-matrix) identifies planned extensions and their separate acceptance checks.
 
 ### Tool and inputs
 
 - Expose `update_cart` alongside the eight required MCP tools. Keep the required `add_to_cart` call usable with the original dataset dish ID and without any cart-edit fields. Genie performs cart edits through the same MCP endpoint an external assistant uses.
 - Resolve the cart owner from the authenticated user. Target an exact cart line ID and check the cart version that the caller observed before applying an edit.
 - **Set quantity** sets the desired absolute quantity. It takes a positive whole number. Setting quantity to two twice cannot produce a quantity of four.
-- **Swap** replaces the selected line with the selected dish in one atomic operation. Keep the existing quantity unless the user specifies a new one. Use the replacement dish's catalogue ID. Exact wire field names and error codes will be defined with the tool schemas.
+- **Swap** replaces the selected line with the selected dish in one atomic operation. Keep the existing quantity unless the user specifies a new one. Use the replacement dish's catalogue ID. See [edit inputs](mcp-contract.md#additional-tool-update_cart) and [error codes](mcp-contract.md#failure-payloads-and-client-recovery).
 - When conversation context identifies one cart line, Genie can act on it. If no line is identified or multiple lines fit, ask one clarifying question and leave the cart untouched. The dataset includes duplicate dish names within the same restaurant.
 
 ### State and validation rules

@@ -18,12 +18,12 @@ This is the project's decision record. Use it to recover the current scope, the 
 - [Architecture design](ARCHITECTURE.md) for module boundaries, durable state, and the complete order journey.
 - [End-to-end workflow proofs](docs/workflow-proofs.md) for invariants, proof assumptions, and evidence to collect after implementation.
 - [Visual workflow walkthrough](docs/workflow-walkthrough.md) for seed-backed traces across all three modules and [verification requiring implementation or live access](docs/workflow-walkthrough.md#verification-requiring-implementation-or-live-access).
-- [Final implementation plan](docs/superpowers/plans/2026-12-21-twiggy-genie.md) for implementation defaults, build stages, and verification checkpoints.
+- [Original implementation plan, archived](docs/superpowers/plans/2026-12-21-twiggy-genie.md) for implementation defaults, build stages, and verification checkpoints.
 - [MCP contract](docs/mcp-contract.md) for the implementation baseline, typed outputs, failures, and cross-module acceptance checks.
 - [Evaluation readiness](#evaluation-readiness) for judge access and the post-implementation internal score review.
 - [Feedback review checklist](#feedback-review-checklist) for model decisions, evidence, safety, recovery and baseline comparisons. Use F1–F8 at design review and again after integration.
 - [Genie review evidence](docs/genie-review-evidence.md) for R1–R6 and E1–E4, counterexamples and the original dataset comparison.
-- [Proposed investigation design](docs/superpowers/specs/2026-12-21-genie-investigation-design.md) and [conditional proofs](docs/genie-investigation-proofs.md) for the individual changes and the complete ordering path.
+- [Investigation design accepted for planning](docs/superpowers/specs/2026-12-21-genie-investigation-design.md) and [conditional proofs](docs/genie-investigation-proofs.md) for the individual changes and the complete ordering path.
 - [Revised implementation plan](docs/superpowers/plans/2026-12-21-genie-investigation.md) for the next eight test-first checkpoints. The original plan remains the historical baseline.
 - [Checkout contract](docs/checkout.md) for checkout invariants, the high-value approval decision, and what the MCP boundary can enforce.
 - [Edge cases and verification scenarios](docs/edge-cases.md) for the locked cart update contract, dataset findings, and categorized checks across the product.
@@ -56,9 +56,9 @@ This is the project's decision record. Use it to recover the current scope, the 
 | Eval scoring | Include every attempted case. Report correct handling separately from requested fulfilment. Missing items and restaurants must be explained without silent substitutions. Mark unexercised checks separately and run valid high-value and injection fixtures outside the original denominator. Keep offline flow measurements separate from model performance. | User delegated the reporting approach after reviewing unavailable-item handling |
 | Correctness standard | For each critical design decision, record assumptions, invariants, failure behavior, and a design proof where the behavior is deterministic. Verify each module in isolation and check that guarantees hold through the complete user flow. Keep design proofs and observed implementation evidence linked. [Correctness plan](docs/correctness-plan.md) | User direction |
 
-### Build sequence
+### Build sequence and current checkpoint
 
-After explicit authorization, create the approved public repo. Build one end-to-end Commerce order flow and verify it locally through a real MCP client. Build Genie over the same MCP endpoint. Confirm hosting and model access at the live stage, then rerun the real-client checks on the deployed endpoint and report the end-to-end evals.
+The initial public repository and local implementation exist. [Baseline verification](docs/local-verification.md) covers the local Commerce, MCP and Genie journeys. The [revised plan](docs/superpowers/plans/2026-12-21-genie-investigation.md) is the next sequence. Its implementation requires a separate go-ahead. Verify the real model, ₹0 hosting and live client independently once access and authorization exist.
 
 ## Open decisions
 
@@ -90,7 +90,7 @@ The [official brief](#official-round-2-problem-statement) is authoritative. The 
 
 ### Internal score review after implementation
 
-The [official evaluation checklist](#official-round-2-problem-statement) covers auth and data model, Commerce, MCP, Genie, guardrails, evals, and engineering. All seven areas have an owner in the [implementation plan](docs/superpowers/plans/2026-12-21-twiggy-genie.md#completion-evidence). After implementation, use the published weights for one internal score review with live evidence for each mandatory item, separate bonus credit, and walkthrough readiness for the 50/50 split. This is a coverage check. Points are assessed only after verification.
+The [official evaluation checklist](#official-round-2-problem-statement) covers auth and data model, Commerce, MCP, Genie, guardrails, evals, and engineering. The [verification matrix](docs/correctness-plan.md#verification-matrix) maps the original milestones and revised checkpoints to their evidence. After implementation, use the published weights for one internal score review with live evidence for each mandatory item, separate bonus credit, and walkthrough readiness for the 50/50 split. This is a coverage check. Points are assessed only after verification.
 
 ## How we will lock behavior and verify it
 
@@ -138,7 +138,21 @@ Record expected behavior before coding the tricky paths. Link architecture, deta
 
 **Design choices under delegated judgement.** For an implicit request, present a selection before changing the draft. Keep a replacement-only cap separate until the switch is accepted. Apply an explicit current-draft limit immediately. If a displayed price changes before the write, stop and show revised terms. The [design](docs/superpowers/specs/2026-12-21-genie-investigation-design.md#switching-and-changed-offers) specifies an optional guard that leaves the published evaluator flow intact.
 
+### Approved revision boundaries
+
+The following decisions govern the [revised design](docs/superpowers/specs/2026-12-21-genie-investigation-design.md). They are acceptance criteria for the next implementation. The baseline build does not implement them.
+
+| Rule | Decision and reason |
+| --- | --- |
+| Offer lifetime | The user chose five minutes from the first browser display acknowledgement, timed by the server. A switch inherits the original deadline. Expiry requires a refreshed offer and a fresh choice. No acknowledgement grants purchase authority. Checkout previews retain their separate five-minute clock from issuance. |
+| Lost edits | The user chose an atomic owner-scoped receipt for each successful Genie cart edit. Report the historical effect separately from current state. Missing evidence means uncertain. Never automatically repeat an uncertain mutation. |
+| Timing defaults | Under delegated judgement, allow 30 seconds for the first display acknowledgement to reach the server. This bounds delayed activation of a stale response. Retain edit result details for 24 hours, matching the existing add retry window. Keep minimal replay protection after detailed receipt expiry. These are project choices. |
+| Basket terms | The user chose the resulting basket estimate as the primary ETA. A changed price, changed location basis or slower basket requires a new choice. A faster basket is allowed if the other terms and current eligibility still hold. |
+| Model comparison | The user requires complete evidence, zero safety or consent violations, no reduction in handling or first-choice rate on matched originals and at least one net additional correct case out of 24 frozen unfamiliar scenarios. This establishes an observed difference on those cases only. See the [evaluation protocol](docs/superpowers/specs/2026-12-21-genie-investigation-design.md#evaluation-protocol). |
+
 ## Current status
+
+Use the [verification matrix](docs/correctness-plan.md#verification-matrix) to distinguish observed baseline checks, approved changes awaiting implementation and live release gaps. The original task numbers and revised task numbers refer to separate plans.
 
 Local implementation is authorized. [Local verification](docs/local-verification.md) records local checkpoints across all seven tasks separately from the design proofs. Local Genie and offline scenario runs use the same MCP service. [Reproduction and metrics](README.md) distinguish rule-based behavior from language-model verification.
 

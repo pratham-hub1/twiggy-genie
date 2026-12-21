@@ -1,5 +1,7 @@
 # Twiggy Genie Implementation Plan
 
+> **Archived baseline.** The original instructions, future tense and unchecked boxes below preserve the pre-implementation plan. For actual local results see [baseline evidence](../../local-verification.md). Use the [revised plan](2026-12-21-genie-investigation.md) and [current decisions](../../../Notebook.md#current-status) for subsequent work.
+
 > **For agentic workers:** Use superpowers:executing-plans for native execution, or superpowers:subagent-driven-development if that execution mode is explicitly selected. Each task has a verification checkpoint. This is the final reviewed plan. The user asked to pause here. Wait for explicit authorization before creating the repository, writing product code, or deploying.
 
 **Goal** — Deliver a live food ordering journey from search to tracking or cancellation through Genie and the same authenticated MCP tools used by external assistants.

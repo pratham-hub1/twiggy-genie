@@ -4,6 +4,8 @@ Twiggy Genie is a food ordering simulator. The React assistant and external MCP 
 
 The default local demo runs offline with rule-based interpretation. [Local test results](#local-results-on-21-december-2026) cover the ordering workflow. Live hosting and model-backed evaluation are pending.
 
+This guide describes the current application. The [next design](docs/superpowers/specs/2026-12-21-genie-investigation-design.md) and [implementation plan](docs/superpowers/plans/2026-12-21-genie-investigation.md) are documentation for future work. See the [verification matrix](docs/correctness-plan.md#verification-matrix) for scope and outstanding checks.
+
 ## Local setup
 
 Use Node 24, npm and PostgreSQL 16. Create two databases, for example `twiggy` and `twiggy_test`. Reserve the second database for disposable test data. Its name must end in `_test`.
@@ -62,6 +64,8 @@ The Chrome test uses a temporary headless profile on the installed Chrome channe
 See [architecture](ARCHITECTURE.md), [local evidence](docs/local-verification.md), [per-case offline results](docs/evidence/offline-intents.json), [decision record](Notebook.md) and [design proofs](docs/workflow-proofs.md).
 
 ## Local results on 21 December 2026
+
+These historical numbers use the original scorer. The [review evidence](docs/genie-review-evidence.md) records counterexamples involving ETA and question quality. In this version `--model` can still run offline if the provider is configured as offline. Check actual provider participation before interpreting results. The revised comparison command is planned only.
 
 The deterministic offline runner exercised all 40 original intents, including repeated texts across cities. The 13 distinct texts are known to the implementation. These results measure the local workflow on those inputs. They cannot establish language-model quality or a judge score.
 

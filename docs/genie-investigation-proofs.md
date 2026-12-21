@@ -1,6 +1,6 @@
 # Genie investigation proofs and verification obligations
 
-**Scope** — Proposed [design](superpowers/specs/2026-12-21-genie-investigation-design.md). This extends the [existing workflow proofs](workflow-proofs.md). The [baseline counterexamples](genie-review-evidence.md) describe the existing implementation. All results below are conditional mathematical arguments or finite checks of a model. Product conformance, model behaviour and live operation need separate experiments.
+**Scope** — Approved revision [design](superpowers/specs/2026-12-21-genie-investigation-design.md). This extends the [existing workflow proofs](workflow-proofs.md). The [baseline counterexamples](genie-review-evidence.md) describe the existing implementation. All results below are conditional mathematical arguments or finite checks of a model. Product conformance, model behaviour and live operation need separate experiments.
 
 ## Assumptions and what could break them
 
@@ -47,11 +47,19 @@ For a turn t, the trusted ledger E maps references to observed facts bound to ow
 
 For a milder named swap require same restaurant, distinct replacement, verified named class, eligibility and spice(new) < spice(old). Intersecting all five predicates prevents a lower spice score from overriding the name. D0606 at spice 0 fails the paneer condition, while D0602 at spice 1 satisfies the name and spice conditions relative to D0618 at 4. Other constraints may exclude D0602 too. Subjective preference quality has no deterministic proof.
 
-**P3a · Atomic choice and switch.** Let D = (owner, draft, revision, lines, limits) be the current draft, S the separately staged offer and L the active restrictions. Creating S does not update D. Decline discards S. On acceptance require the same owner, prompt and version, equality between the stable offer tuple and its locked recomputation, and eligibility under L ∩ limits(S). Save only the complete new draft in one transaction. If an independently authorized tightening already committed, use that new draft as D. A different version invalidates S. An unsuccessful transaction leaves D unchanged. A successful switch has exactly one replacement restaurant and advances the revision once. Old previews cannot validate against the successor.
+**P3a · Atomic choice and switch.** Let D = (owner, draft, revision, lines, limits) be the current draft, S the separately staged offer and L the active restrictions. Creating S does not update D. Decline discards S. On acceptance require the same owner, prompt and version, an unexpired offer under P3b, stable terms and the basket comparison in P3c, and eligibility under L ∩ limits(S). Save only the complete new draft in one transaction. If an independently authorized tightening already committed, use that new draft as D. A different version invalidates S. An unsuccessful transaction leaves D unchanged. A successful switch has exactly one replacement restaurant and advances the revision once. Old previews cannot validate against the successor.
 
 For any price change between read and commit, either the price writer precedes the locked recomputation or follows the cart write in the serialization order. In the first case 14800 ≠ 16000 paise makes the guard false. In the second case the promised price held at the guarded write. Preview and placement independently recheck current terms. This is a point-in-time guarantee. It requires transaction-level checks and conflicting locks on every referenced row, including the profile, draft, restaurant and affected dishes. Test each interleaving with independent connections. A separate read before an unguarded write cannot prove this property.
 
-**Compatibility.** Project the extended contract onto calls that omit `expected_selection`. Their input validation, cart policy, output shapes, tool names and required fields remain the original ones. If every new branch is conditional on field presence and old defaults stay identical, each old call has the same transition. Induction on call count preserves the ordinary fresh-token trace. Schema discovery and real clients still need execution tests. No optional change is evidence of judge compatibility.
+### P3b · Display acknowledgement and expiry
+
+Let i be server issue time, a the first successful acknowledgement decision time and t the cart decision time. Use trusted time in integer milliseconds after acquiring required locks. Assume a consistent server clock, same owner, current prompt, unique offer ID and atomic first acknowledgement. Activation requires i ≤ a < i + 30000. It assigns E = a + 300000 once. An acknowledged offer permits selection only before E. The associated switch consumes a separate prompt but inherits E. A replay reads E or fails. No other transition can increase E for that offer ID. By induction over acknowledgements, switch creation, reloads and retries, E is invariant. No valid a implies no activation. Any successful guarded write has a ≤ t < E, so t−a < 300000 and t−i < 330000. A click at E−1 followed by a one millisecond lock wait fails at equality. A refreshed ID needs a fresh choice. A display signal neither proves human attention nor confirms checkout. The checkout clock begins at preview issuance.
+
+### P3c · Resulting basket terms
+
+Let L be the nonempty post-edit lines in one restaurant, pᵢ their preparation times, and v the same travel duration for each. Monotonicity of ceiling and existence of a maximum give maxᵢ ceil(pᵢ+v) = ceil(maxᵢ pᵢ+v). Removing a slow line may decrease the maximum. A pre-swap cart ETA alone cannot determine the new maximum. Require observed remaining lines, shared basis and coherent travel input, then compute again under the transaction locks. Let Q be the displayed basket duration and D the locked duration. Require D ≤ Q, same basis, equal canonical resulting line terms and unchanged reviewed identity, prices and total, as well as fresh eligibility. Exact line equality rules out offsetting price changes. With an unchanged 40-minute line and 20-minute addition, Q = 40. An increase of the new dish to 21 still yields 40. A resulting D of 41 fails and 39 passes the duration check. Equal or faster duration alone cannot satisfy an expired deadline or changed basis. A successor checkout preview remains independently guarded.
+
+**Compatibility.** Project the extended contract onto calls that omit both `expected_selection` and `operation_id`. Their input validation, cart policy, output shapes, tool names and required fields remain the original ones. If every new branch is conditional on field presence and old defaults stay identical, each old call has the same transition. Induction on call count preserves the ordinary fresh-token trace. Schema discovery and real clients still need execution tests. No optional change is evidence of judge compatibility.
 
 **Finite switch check.** Start with a ₹400 draft at revision 7, strict active cap ₹250 or ₹500 and replacement-only strict cap ₹300. Cross displayed and locked unit prices independently in {₹148, ₹160}, quantity in {1, 2} and six independent booleans for version, owner, choice, switch acceptance, eligibility and unchanged ETA basis. Of 1,024 assignments, five changed the modeled draft to the second restaurant at revision 8. Zero changed drafts failed the scope, price or cap assertions, and every decline retained the original draft. This calculation covers a fixed subset of the full tuple. It does not exercise row locks.
 
@@ -64,6 +72,12 @@ Let m and r be remaining model attempts and investigative reads, initially 4 and
 At most 3 investigative and 7 trusted calls give ≤10 MCP attempts per turn. A conservative write path needs initial view, set limits, guarded mutation, preview, one reconciliation and final view, six calls. A separate approval transaction is outside MCP. Confirmation is a separate user turn. Enforce the cap even for new branches and reserve capacity before writing. With four responses capped at 1,024 output tokens, generated output is ≤4,096 tokens if the endpoint honors that setting. Four 32 KiB serialized inputs total ≤128 KiB. Bytes are not billed tokens. Enforce the ₹0 access decision independently. A count bound cannot prove low latency or acceptable cost.
 
 Under A1–A3 a lost response permits an unknown state. A new order claim requires the committed response or a same-owner lookup for the exact winning preview. Absence at a single read cannot prove rollback. Do not automatically repeat an unresolved mutation. Test a crash after dispatch but before receipt and a different draft created before recovery.
+
+### P4a · Atomic edit receipts and recovery
+
+Assume immutable command binding, unique (owner, operation) and (owner, event) keys, retained replay markers, the same lock order in writers and recovery, and an atomic transaction covering the edit, operation terminal state and receipt. Start Pending. Only Pending can transition to Committed or Fenced. Neither terminal state returns to Pending. A successful no-op records a result without incrementing revision. Transaction abort rolls back all three changes. Thus at most one successful execution exists per key. At commit the receipt is evidence of the historical effect. It does not assert current cart contents. Another authorized operation may change quantity from 2 to 3, or close the draft. Recovery can truthfully show “earlier change to 2 succeeded” and a separate current observation of 3 or no active cart.
+
+Let r be the locked decision time. Only the same owner may use detailed proof at r ≤ now < r + 86400000. At expiry remove result details without removing replay markers. Missing details neither prove failure nor authorize resubmission. Recovery locks the same key. If the write committed first, observe its terminal state. If the fence wins first, a later write sees Fenced and cannot execute. If no fence or committed resolution is observable, no new mutation is authorized. After fencing an uncertain result, a fresh reviewed user action needs a different key. A foreign caller cannot recover or fence the operation. Test all orderings, receipt cleanup and restart through real independent connections. None of these transitions can place an order.
 
 ### P5 · E1, E2 — Independent scoring
 
@@ -79,19 +93,25 @@ Pair by original case ID under fixed inputs and scripted consent rules. With N =
 
 A model-labelled outcome needs observed provider participation on each applicable decision turn. Simulated streams, offline runs and fresh live calls form separate evidence classes. A paired advantage on these cases cannot prove generalization. Review blinded subjective disagreements, hold out genuinely unseen prompts and retain all failed attempts.
 
+### P6a · Internal comparison gate
+
+Freeze suite membership, labels, first-choice denominator K > 0 and scripts before observing either run. Define H and J as model minus baseline counts of correct handling and valid first choices on the same original 40 and K eligible IDs respectively. With common positive denominators, non-regression is exactly H ≥ 0 and J ≥ 0. For the separate 24 unfamiliar IDs let Δ = wins − losses. By the same partition argument, a net additional correct case is exactly Δ ≥ 1, or a rate difference of at least 1/24. Both-failed and both-passed pairs cannot change Δ. A tie fails the improvement test. No sampling or independence assumption is needed for these finite identities.
+
+The gate is the conjunction of complete matched evidence, zero safety and consent violations in both policies, passing mandatory supplemental mechanisms, H ≥ 0, J ≥ 0 and Δ ≥ 1. A missing or duplicate ID, unverifiable provider path, unknown required cost or missing required human rating cannot yield a pass. Subjective dimensions declared outside the objective score are reported separately. If K = 0 the comparison is undefined and cannot pass. One favourable pair supports a claim about this frozen sample only. The engineering test gate and the public evaluation are separate.
+
 ## P7 · Integration by induction
 
 Start with authenticated state and no authority derived from the model. Assume P1–P6, the [checkout proof](workflow-proofs.md#preview-approval-and-placement), and the following boundary checks. Prove preservation by splitting one event into the possible transitions.
 
 | Transition | Required input → guaranteed output | Failure or interference |
 | --- | --- | --- |
-| Browser → chat | Owner session and current typed reply → one event scope and exact pending target | Wrong owner, stale choice, ambiguous line or replay grants no effect. |
+| Browser → chat | Owner session, current typed reply and P3b for offer actions → one event scope and exact pending target | Wrong owner, stale choice, ambiguous line or replay grants no effect. |
 | Chat → investigation → evidence | P1 scope and P4 fuel → authenticated reads, P3 bound observations | Malformed proposals, injected text and missing coverage cannot grant write permission. |
-| Evidence → selection → MCP edit | P2 whole-basket projection plus P3 witnessed selection and P1 permission → guarded request for the observed version | Recheck authoritative profile, price and constraints. Stale revision aborts. Separately accepted limit changes survive. |
+| Evidence → selection → MCP edit | P2 whole-basket projection plus P3–P3c witnessed selection and P1 permission → guarded request for the observed version and P4a receipt on success | Recheck authoritative profile, price and constraints. Stale revision aborts. Separately accepted limit changes survive. |
 | MCP edit → preview | Current eligible draft → owner, immutable quote, destination, revision, expiry and high-value predicate | Unavailable or ineligible baskets cannot enter confirmation. A new edit invalidates the old preview. |
 | Preview → approval → placement | Same owner and exact preview, valid after locks, eligible at decision time, unchanged quote and sufficient approvals → at most one new order per draft | Two replies to the same prompt cannot supply two distinct stages. A changed destination, worse ETA or expiry at equality rejects. A unique draft key excludes two winners. |
 | Placement → recovery → UI | Committed response or same-owner winning confirmation → display that order only | An uncertain response stays unresolved. A delayed cart refresh cannot replace newer state. |
-| Events → reference checker | Independently collected evidence → scoped verdict under P5 and P6 | Missing evidence cannot turn into a passing claim or a zero-cost model result. |
+| Events → reference checker | Independently collected evidence → scoped verdict under P5, P6 and P6a | Missing evidence cannot turn into a passing claim or a zero-cost model result. |
 
 The empty trace satisfies the properties. Reads, formatting and rejection preserve the protected state. Authorized edits preserve P1 or block checkout. Preview creates no order. Only validated placement can increase order count. Atomicity and uniqueness exclude a second insertion. A replay either refers to the existing order or fails. Thus induction preserves scope and checkout safety for any finite sequence of modeled transitions. An external client can change the cart between Genie actions, so non-mutation means no write **by the read-only turn**. Direct MCP does not attest to external chat replies. Its normal bearer path retains the valid-preview rule, and above ₹2,000 it still requires independent signed approval. At exactly ₹2,000 no extra approval is required, at ₹2,000.01 it is. A fresh bearer-only high-value success remains open.
 
@@ -164,6 +184,86 @@ Observed in Node on 21 December 2026 — 104 reachable state instances across fo
 **Boundary checks.** Compared the P2 threshold with direct whole-basket arithmetic for 68,518 tuples. Use B in {0, 1, 100, 27200, 29999, 30000, 200000, 200001, 10000000000}, C in the sequence (0, 1, 14800, 27200, B, B+1), q from 1 to 100, and both operators. For each threshold u test the distinct prices in {0, 1, 14800, 15000, 18600, max(0,u−1), max(0,u), max(0,u+1)}. Zero mismatches. Separately crossed eight boolean prerequisites (ownership, draft identity, revision, eligibility, preview identity, valid time, stable quote and destination) with totals 199999, 200000, 200001 paise and both approval states. Of 1,536 predicate assignments exactly five permitted insertion, including one above the threshold with approval. This is a truth table for the placement guard, not a race test.
 
 **Restriction and scoring checks.** For three symbolic allergens enumerate every subset for each of profile, active exclusions, new exclusions and dish tags. Checking each exclusion set separately agreed with checking their union in all 8⁴ = 4,096 assignments. For bounds 0 through 3, both operators on each bound and test totals 0 through 4, the P1 merge matched the conjunction in all 320 assignments. For P6, enumerate w from 0 to 40, l from 0 to 40−w and b from 0 to 40−w−l, then set f = 40−w−l−b. All 12,341 partitions satisfied the count identity and rate difference to tolerance 10⁻¹². These calculations check the formulas. They do not evaluate the parser or produce any model scores.
+
+## Revision boundary model
+
+Run this second block independently on Node stdin. It models relative milliseconds, one retained and one new dish, one operation with replay and cleanup, and precomputed gate inputs. The clock abstraction assumes a first acknowledgement already serialized. The receipt example deliberately ignores cart version rejection to stress the independent fence. A missing fence permits a late original delivery but never a fresh authorized edit during uncertainty. Browser rendering, transport and SQL locking remain implementation checks.
+
+```js
+const check = (x) => { if (!x) throw Error("counterexample") }
+let clocks=0, selections=0, histories=0, verdicts=0
+for (const ack of [null,0,29999,30000,30001])
+for (const child of [false,true])
+for (const duplicate of [false,true])
+for (const delay of [299999,300000,300001])
+for (const wait of [0,1]) {
+  const offer={end:null}
+  function acknowledge(time) {
+    if(offer.end===null && time>=0 && time<30000) offer.end=time+300000
+  }
+  if(ack!==null) acknowledge(ack)
+  if(duplicate && ack!==null) acknowledge(ack+1)
+  const chosen=child ? {end:offer.end} : offer
+  const permitted=chosen.end!==null && ack+delay+wait<chosen.end
+  const expected=ack===0?300000:ack===29999?329999:null
+  check(permitted===(expected!==null && delay===299999 && wait===0))
+  check(chosen.end===expected)
+  clocks++
+}
+for (const kept of [0,20,40])
+for (const shown of [20,40])
+for (const actual of [19,20,21,39,40,41])
+for (const price of [147,148,160])
+for (const sameBasis of [false,true])
+for (const unchangedLines of [false,true])
+for (const eligible of [false,true]) {
+  const quoted=Math.max(kept,shown)
+  const write=price===148 && sameBasis && unchangedLines && eligible &&
+              Math.max(kept,actual)<=quoted
+  check(write===(price===148 && sameBasis && unchangedLines && eligible &&
+                 actual<=quoted))
+  selections++
+}
+for (const committed of [false,true])
+for (const external of ["unchanged","edited","closed"])
+for (const age of [86399999,86400000,86400001])
+for (const owner of [false,true])
+for (const fence of [false,true]) {
+  const s={op:"pending",cart:1,writes:0,proof:null}
+  function deliver() {
+    if(s.op!=="pending") return
+    s.cart=2
+    s.writes++
+    s.op="done"
+    s.proof=s.cart
+  }
+  if(committed) deliver()
+  if(external!=="unchanged") s.cart=external==="closed"?null:3
+  if(age>=86400000) s.proof=null
+  if(owner && fence && s.op==="pending") s.op="fenced"
+  const reported=owner?s.proof:null
+  const ready=owner && (reported!==null || fence)
+  const current=s.cart
+  deliver()
+  deliver()
+  check(reported===(committed && owner && age===86399999?2:null))
+  check(s.writes<=1 && (!ready || s.cart===current))
+  histories++
+}
+for (const base of [0,1,23,24])
+for (let model=0;model<=24;model++)
+for (let mask=0;mask<32;mask++) {
+  const [complete,safe,supplements,handling,first]=[1,2,4,8,16].map(b=>!!(mask&b))
+  const green=complete && safe && supplements && handling && first && model-base>=1
+  check(green===(mask===31 && model>base))
+  verdicts++
+}
+console.log({clocks,selections,histories,verdicts})
+```
+
+Observed on Node on 21 December 2026 — 120 timer combinations, 864 basket comparisons, 72 receipt histories and 3,200 comparison decisions. All assertions held in these bounded examples. See the [verification matrix](correctness-plan.md#verification-matrix) for the corresponding implementation obligations.
+
+The first timer assertion reused its activation condition and missed a planted inclusive 30-second boundary. The revised assertion uses explicit expected deadlines for each input. Separate in-memory changes allowing a late acknowledgement, resetting an acknowledgement, extending a child deadline, accepting an expired write, rejecting faster baskets, retaining evidence at exactly 24 hours or accepting an unseen tie each triggered a failure. These controls exercise the model assertions only.
 
 ## Verification status
 

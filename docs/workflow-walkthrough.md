@@ -1,4 +1,6 @@
-# Twiggy Genie visual walkthrough and final audit
+# Twiggy Genie baseline design walkthrough
+
+These examples illustrate the original design. Dialogue is illustrative and does not establish supported parser vocabulary. See the [local test record](local-verification.md), [revised customer contract](superpowers/specs/2026-12-21-genie-investigation-design.md#customer-contract) and [verification matrix](correctness-plan.md#verification-matrix).
 
 This walkthrough traces the design through **Genie, MCP, and Commerce**. It uses original catalogue records, calculated values, and isolated state examples. IDs such as `C1`, `P1`, and `O1` label a scenario. No server, database, MCP client, or model was run. See the [architecture](../ARCHITECTURE.md), [wire contract](mcp-contract.md), and [workflow proofs](workflow-proofs.md) for the rules used in each trace.
 
@@ -22,7 +24,7 @@ sequenceDiagram
     participant G as Genie
     participant M as MCP
     participant C as Commerce
-    U->>G: Spicy veg, under 300, 30 minutes, no peanuts
+    U->>G: Order spicy veg, under 300, within 30 minutes, no peanuts
     G->>M: search_restaurants with typed constraints
     M->>C: Read matching catalogue candidates
     C-->>M: D0618 is a matching candidate
@@ -36,7 +38,7 @@ sequenceDiagram
     M->>C: Check proposed total 544
     C-->>M: BUDGET_EXCEEDED, C1 remains revision 1
     M-->>G: Typed rejection with attempted total 544
-    U->>G: Ek hi rakh ke order karo
+    U->>G: Preview order
     G->>M: preview_order on C1 revision 1
     M->>C: Record preview P1, no order
     C-->>M: P1, reviewed total, ETA, destination summary
@@ -150,7 +152,7 @@ This diagram shows the business gates for a new placement, after identity and ex
 | Area | Why documents cannot settle it | Required evidence before claiming it works |
 | --- | --- | --- |
 | **Postgres behavior under races** | A valid transition proof depends on the code using the prescribed locks, database clock, uniqueness, and atomic writes. | Two-connection tests for place/edit, price or profile changes, expiry while waiting, two previews, add replay, and cancellation cutoff. Assert order counts and stored states. |
-| **Real wire and client compatibility** | Official MCP conventions describe capabilities and error types. Judge-specific argument expectations and the SDK/host combination are not observable before a server exists. | Inspector or another real client discovers the eight required tools and `update_cart`, then uses a fresh test token through place and track. Check the same sequence on the idle live link. [MCP Inspector](https://github.com/modelcontextprotocol/inspector) · [MCP tool specification](https://modelcontextprotocol.io/specification/2025-11-25/server/tools) |
+| **Real wire and client compatibility** | Official MCP conventions describe capabilities and error types. The local SDK journey succeeded. Deployed behavior and judge-specific expectations still require separate evidence. | Inspector or another real client discovers the eight required tools and `update_cart`, then uses a fresh test token through place and track. Check the same sequence on the idle live link. [MCP Inspector](https://github.com/modelcontextprotocol/inspector) · [MCP tool specification](https://modelcontextprotocol.io/specification/2025-11-25/server/tools) |
 | **Browser approval and destination display** | The design requires same-owner approval authority and binding to the shown preview. Browser session, stale-tab handling, and rendering behavior require a real UI. | Browser checks for a correct destination snapshot, no model access to its raw address, one/replayed/valid second reply, successful approval before MCP placement, wrong-user rejection, and expiry after the page is opened. |
 | **Evaluator's high-value completion** | The supplied evaluator contract issues only an MCP bearer token. It gives no way to establish separate browser authority for the generated identity. | Organizer/evaluator confirmation of the supported path or an observed successful approved eval journey. Until then verify `APPROVAL_REQUIRED` and zero orders under bearer-only access. |
 | **LLM interpretation and recovery** | A model can omit user constraints, select an unintended option, or lose context after a failed tool call. No backend proof establishes fidelity to an unseen prompt. | Run at least 25 original intents plus the described valid high-value fixture. Verify follow-ups, budget retention after a failed first add, prompt-injection resistance, tool-call counts, latency, and reported usage/cost. |

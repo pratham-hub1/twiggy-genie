@@ -1,6 +1,6 @@
 # Twiggy Genie architecture
 
-Local implementation overview. See [verification evidence](docs/local-verification.md) and [run instructions](README.md). The [Notebook](Notebook.md) is the decision record. The [visual walkthrough](docs/workflow-walkthrough.md) traces the three pieces with seed data. The [workflow proofs](docs/workflow-proofs.md) state the design guarantees, their assumptions, and the evidence to collect once the [implementation plan](docs/superpowers/plans/2026-12-21-twiggy-genie.md) is authorized.
+Local implementation overview at `d54f162`. The [approved next design](docs/superpowers/specs/2026-12-21-genie-investigation-design.md) and [verification matrix](docs/correctness-plan.md#verification-matrix) distinguish revised requirements from current behavior. See [verification evidence](docs/local-verification.md) and [run instructions](README.md). The [Notebook](Notebook.md) is the decision record. The [visual walkthrough](docs/workflow-walkthrough.md) traces the three pieces with seed data. The [workflow proofs](docs/workflow-proofs.md) state the design guarantees, their assumptions, and the evidence to collect once the [implementation plan](docs/superpowers/plans/2026-12-21-twiggy-genie.md) is authorized.
 
 ## Deployment and request paths
 
@@ -81,10 +81,10 @@ The first-party preview and approval page fetch and display the immutable delive
 
 | Item | What remains |
 | --- | --- |
-| **MCP wire contract** | Confirm proposed fields against the brief and real-client behavior. The delivery constraint carries the comparison operator so an inclusive limit and strict limit remain distinct across layers. |
-| **ETA and simulator** | The cart uses maximum item prep plus estimated travel, rounded conservatively. Test the seed-derived city references, initial travel factor, and pinned simulator delays specified in the implementation plan. |
+| **MCP wire contract** | The [local SDK flow](docs/local-verification.md#local-client-transcript) exercised the required tools. Verify the deployed contract and judge-specific assumptions independently. The delivery constraint carries the comparison operator so an inclusive limit and strict limit remain distinct across layers. |
+| **ETA and simulator** | The cart uses maximum item prep plus estimated travel, rounded conservatively. The defaults are three min/km and 0, 10, 30, 55 and 85 seconds. Repeat boundary checks on the deployed configuration. |
 | **Checkout details** | Show a fresh preview if ETA increases, even if the hard delivery limit still passes. The approval page view must have no side effect. Its approval action needs independent same-owner login and a protected explicit submission. Confirm successful evaluator completion above ₹2,000 with that boundary. The documented eval token alone cannot complete that flow. |
-| **Deployment and scoring** | Confirm a ₹0 host and eligible live provider and quota. Decide how catalogue fixture mismatches are reported. Keep implementation verification separate from design review. |
+| **Deployment and scoring** | Confirm a ₹0 host and eligible live provider and quota. The [scoring decision](Notebook.md#locked-requirements-and-decisions) keeps all original attempts and reports unexercised checks separately. Keep implementation verification separate from design review. |
 
 ## Local implementation notes
 
