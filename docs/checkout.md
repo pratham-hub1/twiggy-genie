@@ -2,11 +2,13 @@
 
 The [Notebook](../Notebook.md) records the checkout decisions. The approval page is the agreed design basis for high-value orders from external assistants. The [MCP contract](mcp-contract.md) defines the local wire protocol. Successful evaluator approval remains open. [Local checkout tests](local-verification.md) cover server behavior. Live verification is pending.
 
-## Selection and checkout at Task 6
+## Selection and checkout at Task 7
 
 A successful [guarded edit](mcp-contract.md#optional-cart-guards) changes the draft. Its receipt proves the edit outcome only. Placing an order still requires a valid checkout preview and the applicable confirmations. A selection deadline cannot extend a preview or stand in for approval.
 
 The five-minute **checkout preview** is in use. The separate five-minute **offer** lifetime from server acknowledgement of first display, with the original deadline carried into a switch, is implemented in step 6.4. The [local checkpoint](local-verification.md#task-6-baseline) covers Commerce selection guards, signed-in confirmation and the bearer-only high-value denial. Supplemental case 41 uses a signed-in owner. Successful checkout above ₹2,000 for a fresh evaluator identity remains open.
+
+The [browser](../web/src/Chat.tsx) sends “preview cart” from Review cart. The exact typed command “preview order” has the same effect under either policy. Neither counts as confirmation. The browser fetches the destination through the owner-only review endpoint and withdraws the checkout action when its timer expires or a fresh cart read contradicts the quote. [Chrome evidence](local-verification.md#task-7-checkpoint) covers a changed draft and two signed-in replies for ₹2,058. Final validation uses server time.
 
 A lost placement response starts [locked reconciliation](genie-investigation-proofs.md#p4--r6--bounded-progress-and-uncertain-execution) for the same authenticated owner and confirmation. A winning order can be tracked. A missing order alone proves nothing. While placement is still possible, block writes. After definitive expiry or invalidation show the current state and require a fresh action. Blocked and recovery-only event IDs remain consumed.
 

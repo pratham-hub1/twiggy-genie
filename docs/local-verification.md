@@ -1,5 +1,29 @@
 # Local verification
 
+## Task 7 checkpoint
+
+**Steps 7.1–7.2, 22 December 2026.** Starting at `46abe7f` on `codex/genie-investigation`, typecheck and production build passed with the extended [Chrome scenarios](../scripts/browser.ts). On the unchanged Task 6 UI, `npm run test:browser` failed at the exact button name “Choose 1” after 6 seconds. The original button used the entire quote as its accessible name and omitted the location basis. This expected failure covered only the first assertion.
+
+**Step 7.3 initial run.** Typecheck and build passed with the new UI. Chrome reached the receipt comparison after the delayed, duplicate and late acknowledgements, stale choice, price change, faster basket, declined replacement and expired child switch. It displayed the earlier two-unit edit separately from the three-unit cart. The next check timed out waiting for checkout. The [Review cart button](../web/src/Chat.tsx) sent “preview order”. The [permission parser](../server/genie/permission.ts) classified that phrase as read and “preview cart” as preview. A read-only query confirmed revision 3, three units, no current preview and no order. Work paused for scope discussion.
+
+**Step 7.3 resolution.** The user authorized both fixes. The signed-in test `npm test -- tests/genie.test.ts -t "preview order requests"` initially failed on both policies. Offline only viewed the cart and the scripted provider searched restaurants. After the exact command was admitted and the button sent “preview cart”, both tests passed, including quoted, negated, compound and budget-qualified negative controls. Typecheck, build, full Chrome and focused Chrome passed. The browser obtained two different prompts for the typed phrase and the button, then withdrew checkout after a second client changed the cart. The interrupt test drops the terminal event and injects the original envelope through a test transport after another edit. The UI does not send automatic retries.
+
+**Steps 7.4–7.5, implementation `3dedcea`.** Windows, Node 24, PostgreSQL 16, local offline mode and scripted HTTP providers. The [serial commands](../README.md#reproduction) ran on the code committed here.
+
+| Check | Observed result |
+| --- | --- |
+| `npm run typecheck`, `npm run build`, `npm test` | Passed. 168/168 in 14 files on the dedicated test database. Test timeouts unchanged. |
+| `npm run test:browser` | Passed in installed headless Chrome. Includes missing restaurant alternatives, delayed cart read, numbered choices, approximate city ETA, switch expiry, interruption, signup, owner address, checkout, cancellation, two ₹2,058 replies, 390 px layout and separate approval GET and POST. Server expiry was induced in the test database. |
+| `npm run db:migrate` | Applied 006 and 007 on the already seeded loopback development database. Verified seven migrations, 120 restaurants, 3,000 dishes and D0001 at ₹343. Existing chat tabs need a refresh. |
+| `npm run smoke` | [SDK smoke](../scripts/smoke.ts) passed. Two identical profiles returned fresh bearer sessions. Both discovered the eight typed tools. After the R001/D0001 add, the other cart was null. Revision 1, ₹343, matching preview and placed items. Placement, tracking and cancellation returned PLACED, PLACED and CANCELLED. No optional inputs or update tool used. |
+| `npm start` | Separately served the compiled HTML and JS on loopback port 37943 with HTTP 200. Mode was offline. Unauthenticated POST to /mcp returned 401. The temporary server was stopped after the probes. |
+
+Chrome used the test server and the SDK used a separate in-process loopback listener. The startup probes exercised the compiled server separately. These checks leave real model performance, sealed comparison, live hosting, post-idle clients and high-value evaluator approval open.
+
+**Documentation audit.** Reviewed 13 updated guides against the changed code, logs and original decisions. Across 16 tracked Markdown files, 271 local links resolved, including 124 section references. The official brief still matches `d54f162`. The archived plan, dataset, approved spec, private corpus and Task 8 instructions were left alone. The revised checklist shows 42 complete and 9 pending steps.
+
+**Bounded proofs.** All three JavaScript examples ran separately. The transition model covered 104 states and 1,664 edges. Timing, selection, history and verdict examples checked 120, 864, 72 and 3,200 cases. Destination, comparison and rating examples checked 162, 18 and 128 cases. The new P7 browser reasoning is conditional. These counts are separate from the 168 runtime tests.
+
 ## Task 6 checkpoint
 
 **Local implementation** — `f5109ca` on `codex/genie-investigation`, 22 December 2026. Windows, Node 24.16.0, npm 12.2.0, PostgreSQL 16.11, dedicated test database, offline rules and scripted local HTTP provider. [Reproduction commands](../README.md#reproduction) and [new signed-in checks](../tests/turns.test.ts) cover the integrated path.

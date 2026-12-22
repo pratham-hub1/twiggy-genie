@@ -1,6 +1,6 @@
 # Twiggy Genie architecture
 
-Local architecture through [Task 6](docs/local-verification.md#task-6-baseline). The [Notebook](Notebook.md) records decisions. The [approved design](docs/superpowers/specs/2026-12-21-genie-investigation-design.md) describes the intended integrated system. See the [plan](docs/superpowers/plans/2026-12-21-genie-investigation.md), [verification matrix](docs/correctness-plan.md#verification-matrix), [walkthrough](docs/workflow-walkthrough.md), [conditional proofs](docs/workflow-proofs.md) and [local setup](README.md#local-setup).
+Local architecture through [Task 7](docs/local-verification.md#task-7-checkpoint). The [Notebook](Notebook.md) records decisions. The [approved design](docs/superpowers/specs/2026-12-21-genie-investigation-design.md) describes the intended integrated system. See the [plan](docs/superpowers/plans/2026-12-21-genie-investigation.md), [verification matrix](docs/correctness-plan.md#verification-matrix), [walkthrough](docs/workflow-walkthrough.md), [conditional proofs](docs/workflow-proofs.md) and [local setup](README.md#local-setup).
 
 ## Deployment and request paths
 
@@ -27,12 +27,13 @@ flowchart LR
 
 Genie and external clients take the same tool path for commerce actions. The Commerce API and web approval boundary are additional entry points to the same domain services. Tool output is projected into Genie chat and the cart panel. Only Commerce can commit a cart or order change.
 
-## Integration boundary at Task 6
+## Integration boundary at Task 7
 
 - [Signed-in chat](server/genie/chat.ts) resolves bound replies and explicit commands before routing discovery. Offline rules are the default. Configured discovery and swaps use streamed investigation. [Permission](server/genie/permission.ts) bounds what the user authorized. [Options](server/genie/options.ts), [evidence](server/genie/evidence.ts) and [relevance](server/genie/relevance.ts) support verified choices and projected basket terms. Both policies distinguish portions from option count. Ambiguous counts require clarification. A replacement cap commits with the accepted switch.
 - [Investigation](server/genie/investigate.ts) runs through chat and has focused [tests](tests/investigate.test.ts). The five structured actions are search, menu, propose, clarify and stop. Only `search_restaurants` and `get_menu` are investigative reads. The loop allows four model attempts, three reads and one repair within those limits and a 30-second monotonic deadline. Each request allows 32 KiB serialized input and asks for at most 1,024 output tokens. Each response has an 8 KiB argument limit and 256 KiB stream limit. The [SDK client](server/genie/client.ts) counts up to ten MCP attempts including trusted calls. A proposed choice grants no permission to edit.
 - [Guarded edits](docs/mcp-contract.md#optional-cart-guards) and owner-scoped operation receipts are available in Commerce. A destination revision detects address changes even at equal ETA. Registered edits require trusted evidence for selections. New guarded receipt details expire after 24 hours. Startup and periodic cleanup remove expired details while preserving legacy receipts.
 - **Event and offer handling.** The signed-in handler claims events and consumes matching prompts before dispatch. Chat records owner-scoped operation references for edits and checks the exact winning confirmation for interrupted orders. Migrated conversations require `X-Genie-Version: 2` on chat requests. The header distinguishes old tabs and conveys no user authority. The browser displays terms before acknowledging the offer. Chat checks the selected menu again and passes the original approved terms, destination revision and deadline into Commerce.
+- **Browser actions.** [Chat](web/src/Chat.tsx) renders the quote separately from the live draft. A choice includes the current prompt ID. Only a completed stream can supply a new action, receipt or approval card. A refresh ticket excludes responses from earlier reads. Preview controls require a current eligible basket with matching revision, lines, price and location basis, no slower ETA and a locally unexpired preview. Commerce checks again under lock. The typed command “preview order” and Review cart request review without authorizing purchase.
 
 ## Modules and responsibilities
 

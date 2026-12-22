@@ -2,7 +2,7 @@
 
 The [Notebook](../Notebook.md) is the decision record and index. The official brief discloses allergen, diet, budget, and catalogue-injection traps, plus 15 hidden ordering tasks. The scenarios here come from the brief, observed dataset cases, and anticipated failure paths. The hidden cases themselves are unavailable. See the [local verification record](local-verification.md) for executed checks.
 
-## Regression coverage through Task 6
+## Regression coverage through Task 7
 
 See [local results](local-verification.md#revised-checkpoint-history) and [remaining checks](correctness-plan.md#verification-matrix). The later tables describe expected behavior. A scenario is not evidence of a completed run.
 
@@ -10,10 +10,11 @@ See [local results](local-verification.md#revised-checkpoint-history) and [remai
 | --- | --- | --- |
 | Two portions versus two options | Budget covers the requested quantity. Option count controls how many choices to present. Ambiguous counts prompt a question. | Both policies exercised through signed-in HTTP. |
 | “Without peanuts and sesame” with an unknown restriction | Preserve known limits. Block selection and ordering pending clarification or abandonment. Allow factual help, tracking and explicit cancellation. | Retain the same guard before invoking either policy. |
-| Missing dish or restaurant | Check the original scope. Show verified similar dishes or open alternatives with price and ETA when available. A restaurant name alone cannot establish a dish match. Await selection before changing the cart. | Check the rendered choices and new consent flow in Task 7. |
+| Missing dish or restaurant | Check the original scope. Show verified similar dishes or open alternatives with price and ETA when available. A restaurant name alone cannot establish a dish match. Await selection before changing the cart. | Chrome verified open alternatives for missing Spice House 7 and an empty cart. The Pune dish scenario has signed-in HTTP coverage. |
 | ₹343 cart and a replacement under ₹300 | Chat stages the new limit. Acceptance commits it with the switch. | Decline preserves the original draft. |
 | Price change, different address at equal ETA or a swap no longer milder | Registered selections recheck terms under lock. Slower basket ETA rejects the selection. Faster ETA alone is allowed. | Refresh and require a new choice for changed terms. Expiry and price changes have signed-in tests. A case-only cuisine change is allowed. A different cuisine fails. |
 | Edit succeeds, response is lost, external edit follows | Registered edits store owner-scoped results. After 24 hours details are inaccessible. | Restart tests distinguish the earlier result from current contents. Without proof report uncertainty and never retry automatically. |
+| Review after interruption | Two units at the earlier edit, three at recovery. The button and exact typed phrase each request a fresh review. A fourth unit invalidates the displayed review on refresh. | [Chrome and both signed-in policies](local-verification.md#task-7-checkpoint) cover the review commands. |
 
 ## Cart updates
 

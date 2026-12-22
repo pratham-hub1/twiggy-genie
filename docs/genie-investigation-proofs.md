@@ -141,6 +141,12 @@ Start with authenticated state and no authority derived from the model. Assume P
 
 The empty trace satisfies the properties. Reads, formatting and rejection preserve the protected state. Authorized edits preserve P1 or block checkout. Preview creates no order. Only validated placement can increase order count. Atomicity and uniqueness exclude a second insertion. A replay either refers to the existing order or fails. Thus induction preserves scope and checkout safety for any finite sequence of modeled transitions. An external client can change the cart between Genie actions, so non-mutation means no write **by the read-only turn**. Direct MCP does not attest to external chat replies. Its normal bearer path retains the valid-preview rule, and above ₹2,000 it still requires independent signed approval. At exactly ₹2,000 no extra approval is required, at ₹2,000.01 it is. A fresh bearer-only high-value success remains open.
 
+### P7 browser checks
+
+Assume an honest client and the server predicates above. Let g be the current refresh counter. Each read takes a new ticket i. Its result may update the panel only if i = g. Sending a turn and ending a polling interval both advance g, so an earlier response cannot replace a later observation. An interrupted stream without its terminal event cannot supply an actionable prompt. Receipt snapshots never write to the live panel. A separate current-cart read supplies that state.
+
+For a choice, the enabled action requires the latest prompt, successful acknowledgement for that prompt and positive time remaining. For checkout it requires an owner review, a matching eligible draft, unchanged lines and total, the same ETA basis, a duration no greater than reviewed and an unexpired preview. A review request issues a preview without reaching placement. A client clock error or an edit after polling can leave a stale control visible. The server still checks the binding and time at the locked decision. Thus client checks can withhold an action but cannot grant an otherwise invalid write. [Chrome observations](local-verification.md#task-7-checkpoint) exercise selected cases only.
+
 ## Executable finite abstraction
 
 Run the following block on standard input to Node. One case models one new draft and its approval lifecycle. Fuel 3 abstracts a read, proposal and spare attempt. The four initial cases cross permission and high value. Invalid events stutter. The second valid reply represents successful independent approval, conflict includes stale evidence, and lost represents an already committed order with a missing response. No database, language interpretation, hash uniqueness, concurrent scheduler, wall clock or network is simulated.
@@ -339,8 +345,8 @@ Observed on Node on 22 December 2026 — 162 destination and swap cases, 18 plac
 | --- | --- | --- |
 | P1–P7 formal reasoning | Conditional design arguments | Check A1–A5 and each boundary in the actual implementation. |
 | Finite abstraction and menu sweep | Executed within the stated bounds | Expand to races, failed approval writes and injected provider responses at runtime. |
-| Baseline at `d54f162` | Counterexamples recorded | See the [disposition of each finding](genie-review-evidence.md#status-through-task-6). |
-| P1–P4a · Tasks 2–6 | Local tests cover permission, basket terms, acknowledged display, guarded edits, receipts and bounded investigation through chat | Extend browser coverage to late clicks, failures and mobile layouts in Task 7. |
+| Baseline at `d54f162` | Counterexamples recorded | See the [disposition of each finding](genie-review-evidence.md#status-through-task-7). |
+| P1–P4a · Tasks 2–6 | Local tests cover permission, basket terms, acknowledged display, guarded edits, receipts and bounded investigation through chat | Chrome exercised late activation, interruption and 390 px width. Check deployed timing separately. |
 | P5–P6a · Tasks 1 and 8 | Source checks and negative controls tested. Private scenarios sealed. | Complete collection, blind calibration, provider participation and paired results remain open. |
-| P7 · Integration | Signed-in HTTP, restarted handlers, focused Chrome and local SDK tests | Full browser and client journeys remain Task 7. The [matrix](correctness-plan.md#verification-matrix) tracks external gaps. |
+| P7 · Integration | Signed-in HTTP, restarted handlers, full offline Chrome and two-client SDK smoke | Real provider participation and live deployment remain open. The [matrix](correctness-plan.md#verification-matrix) tracks external gaps. |
 | Deployment and external evaluator | Open | Verify ₹0 access, real-client journey after idle and high-value evaluator compatibility independently. |

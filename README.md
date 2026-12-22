@@ -4,11 +4,11 @@ Twiggy Genie is a food ordering simulator. The React assistant and external MCP 
 
 ## Current implementation
 
-**Tasks 1–6 of 8 are complete locally** through `f5109ca` on `codex/genie-investigation`. The [Task 6 checks](docs/local-verification.md#task-6-checkpoint) passed 166 tests, typecheck, production build and a focused Chrome journey.
+**Tasks 1–7 of 8 are complete locally** through `3dedcea` on `codex/genie-investigation`. The [Task 7 checks](docs/local-verification.md#task-7-checkpoint) passed 168 tests, typecheck, production build, Chrome, two-client SDK smoke and compiled offline startup.
 
 - **Signed-in chat** uses offline rules by default. Configured discovery and swaps can investigate through bounded search and menu reads. Local tests use scripted HTTP responses. Direct commands and checkout stay under server control.
 - **Offers and recovery** bind choices to verified basket terms. The browser acknowledges displayed offers before enabling selection. Chat records event IDs and reconciles interrupted edits and purchases without automatic resubmission.
-- **Remaining work** includes the full browser and client journeys (Task 7) and paired evaluation (Task 8). [Live and evaluator checks](docs/correctness-plan.md#verification-matrix) remain separate.
+- **Remaining work** includes paired evaluation (Task 8). [Live and evaluator checks](docs/correctness-plan.md#verification-matrix) remain separate.
 
 ## Local setup
 
@@ -48,13 +48,13 @@ Sign up with an email, a password of at least ten characters and a delivery prof
 
 To test discovery, try “show 2 Kadai Paneer under 600”. Reply “portions” to check the combined price or “options” to limit the number of choices. For a recommendation, select the displayed option before confirming its separate checkout preview. For a restaurant change, review the replacement and its limits before accepting. Declining keeps the existing cart. Refresh older browser tabs after migration.
 
-The browser streams tool names and text over a newline-delimited JSON response. The cart panel also refreshes independently. An unavailable selection leaves the cart unchanged. When alternatives are available, choose a numbered option before adding it. Follow-up edits and confirmation are checked against the observed cart or preview. A separate protected page at `/approve/<confirmation_id>` handles additional approval for an external assistant.
+The browser streams tool names and text over a newline-delimited JSON response. The live cart refreshes independently of suggestions and historical receipts. Review cart or the exact phrase “preview order” requests a fresh checkout review. An external edit withdraws the old checkout action when the changed cart is observed. An unavailable selection leaves the cart unchanged. When alternatives are available, choose a numbered option before adding it. Follow-up edits and confirmation are checked against the observed cart or preview. A separate protected page at `/approve/<confirmation_id>` handles additional approval for an external assistant.
 
 The default **offline demo** uses rule-based interpretation for local workflow testing. Its vocabulary is limited and it cannot demonstrate model quality. The server adapter accepts GENIE_PROVIDER=openai-compatible with GENIE_ENDPOINT set to a complete chat-completions URL, GENIE_MODEL and a server-only GENIE_API_KEY. It accepts structured `twiggy_decision` calls for search, menu, proposal, clarification or stopping. Trusted code dispatches the actual MCP tools and renders results. Approval is outside the provider tools. The default configuration makes no paid or remote inference calls.
 
 ## Reproduction
 
-Run the local checks with the dedicated test database. Tests can replace catalogue data there. The focused suites overlap the full run. The last command uses installed Chrome with a temporary profile.
+Run the local checks with the dedicated test database. Tests can replace catalogue data there. The focused suites overlap the full run. The browser commands use installed Chrome with temporary profiles.
 
 ```sh
 npm run typecheck
@@ -62,10 +62,11 @@ npm run build
 npm test
 npm test -- tests/turns.test.ts tests/genie.test.ts tests/investigate.test.ts
 npm test -- tests/mcp.test.ts tests/checkout.test.ts tests/orders.test.ts
+npm run test:browser
 npm run test:browser -- --offers
 ```
 
-**Other commands have different evidence scopes.** `npm run test:browser` uses installed Chrome and a temporary profile. `npm run smoke` creates a fresh evaluator account and a simulated order in the configured development database. The [archived browser and smoke runs](docs/local-verification.md#baseline-at-d54f162) predate this checkpoint.
+**Other commands have different evidence scopes.** `--offers` runs a focused subset. After migrating and seeding the local development database, `npm run smoke` creates two fresh evaluator accounts with the same profile, verifies cart isolation, places a simulated order and cancels it. Use a loopback development URL. The [archived browser and smoke runs](docs/local-verification.md#baseline-at-d54f162) predate this checkpoint.
 
 **Evaluation in transition.** `npm run eval` exercises the signed-in HTTP route using the test database and writes `eval-results-offline.json`. The current runner omits the evidence and events required by the revised scorer. By code inspection, a completed run will mark rows unverified, fail the two supplemental checks and exit 1. The revised choice script and sealed comparison are pending. With offline configuration, `--model` still runs offline and records `offline` in the output. Use the reference tests for scorer checks. Real provider runs require verified ₹0 access.
 

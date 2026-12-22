@@ -4,7 +4,7 @@ These examples illustrate the original design. Dialogue is illustrative and does
 
 This walkthrough traces the design through **Genie, MCP, and Commerce**. It uses original catalogue records, calculated values, and isolated state examples. IDs such as `C1`, `P1`, and `O1` label a scenario. No server, database, MCP client, or model was run. See the [architecture](../ARCHITECTURE.md), [wire contract](mcp-contract.md), and [workflow proofs](workflow-proofs.md) for the rules used in each trace.
 
-## Current paths through Task 6
+## Current paths through Task 7
 
 | Example | What the current checkpoint exercises |
 | --- | --- |
@@ -12,8 +12,9 @@ This walkthrough traces the design through **Genie, MCP, and Commerce**. It uses
 | Find two D1955 under ₹300 | The projection includes both ₹148 units. The ₹296 result fits an empty basket. Any retained lines also count. |
 | Request an unfamiliar dish | Configured chat can request evidence and rank verified options. [Signed-in tests](../tests/genie.test.ts) use local scripted responses. No real model was evaluated. |
 | Accept a replacement requiring a new cap | The browser shows terms and acknowledges display. A switch from a numbered choice inherits that offer’s deadline. Acceptance binds the cap and the replacement in one edit. Decline preserves the old draft. Checkout still requires confirmation. |
+| Recover an earlier edit and review again | The historical receipt shows two D0001 at ₹686. A later edit gives three at ₹1,029. Review cart obtains a new preview. An external fourth unit changes the revision and withdraws the old action after refresh. |
 
-The following journeys retain the original design examples. Use the [checkpoint record](local-verification.md#task-6-baseline) to identify actual runs.
+The following journeys retain the original design examples. Use the [checkpoint record](local-verification.md#task-7-checkpoint) to identify actual runs.
 
 ## Journey A — Genie orders within the user's limits
 
@@ -160,7 +161,7 @@ This diagram shows the business gates for a new placement, after identity and ex
 
 ## Verification requiring implementation or live access
 
-Use the [matrix](correctness-plan.md#verification-matrix) for current coverage. Local PostgreSQL and SDK tests cover selected races and calls. The original Chrome and smoke runs are [archived](local-verification.md#baseline-at-d54f162). Task 6 adds HTTP recovery and display checks plus a focused Chrome journey. Full browser, client and paired evaluation work remains in Tasks 7–8.
+Use the [matrix](correctness-plan.md#verification-matrix) for current coverage. Local PostgreSQL and SDK tests cover selected races and calls. The original Chrome and smoke runs are [archived](local-verification.md#baseline-at-d54f162). Task 6 adds HTTP recovery and display checks plus a focused Chrome journey. [Task 7](local-verification.md#task-7-checkpoint) repeated the full local Chrome journey and SDK smoke with two fresh clients. Paired evaluation remains Task 8.
 
 | Area | Why documents cannot settle it | Required evidence before claiming it works |
 | --- | --- | --- |

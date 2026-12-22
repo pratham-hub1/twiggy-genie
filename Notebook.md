@@ -61,9 +61,11 @@ This is the project's decision record. Use it to recover the current scope, the 
 
 ### Build sequence and current checkpoint
 
-The user authorized phased local implementation on 22 December 2026. **Tasks 1–6 complete locally through `f5109ca` on `codex/genie-investigation`.** See the [Task 6 results](docs/local-verification.md#task-6-checkpoint) and [remaining plan](docs/superpowers/plans/2026-12-21-genie-investigation.md). The full browser and client work in Task 7 has not started.
+The user authorized phased local implementation on 22 December 2026. **Tasks 1–7 complete locally through `3dedcea` on `codex/genie-investigation`.** See the [Task 6 results](docs/local-verification.md#task-6-checkpoint) and [remaining plan](docs/superpowers/plans/2026-12-21-genie-investigation.md). Full and focused Chrome, local SDK smoke and compiled offline startup passed. See [Task 7 results](docs/local-verification.md#task-7-checkpoint).
 
-**Task 6 browser dependency.** The user moved minimum browser support and its focused browser check into step 6.4. Display the actual options, restrictions and projected basket terms before acknowledging first display. Keep selection and replacement controls disabled until acknowledgement succeeds. Task 7 retains wider UI work and the full browser and client checks.
+**Task 7 preview commands.** The user approved aligning Review cart to “preview cart” and accepting the exact typed phrase “preview order” as a separate review request. A quoted, negated or compound request cannot gain approval by containing that phrase. Placement still requires a valid preview and separate confirmation.
+
+**Task 6 browser dependency.** The user moved minimum browser support and its focused browser check into step 6.4. Display the actual options, restrictions and projected basket terms before acknowledging first display. Keep selection and replacement controls disabled until acknowledgement succeeds. Task 7 extended this coverage to stale quotes, recovery, checkout and external clients.
 
 **Task 6 recovery decisions.** On 22 December the user chose to migrate known chat IDs and require a versioned chat request for existing conversations. Old tabs must refresh. Keep carts, sign-in and public MCP intact. For an interrupted placement, check the exact owner and confirmation. Block new writes while late placement is possible. Only a locked check of expiry or invalidation can release the block without a winner. Show fresh state and require a new action. Never automatically retry. Claim even a blocked or recovery-only event before reconciliation. A duplicate of either can only observe status, including after restart.
 
@@ -74,7 +76,7 @@ The user authorized phased local implementation on 22 December 2026. **Tasks 1�
 | Independent scoring | Task 1 added source checks and sealed the private scenarios. The current runner lacks required evidence. Collection, calibration and paired comparison remain Task 8. |
 | Chat and catalogue | Tasks 2–3 introduced permission checks, retained limits and basket projections. The count and relevance fixes apply to offline chat and the integrated model loop. |
 | Commerce | Task 4 added optional guarded selections, destination revisions and durable edit receipts. Ordinary bearer clients can still use the eight required tools directly. |
-| Model investigation | Configured discovery and swaps now use the bounded loop. Signed-in tests use scripted HTTP responses. Real model behavior remains open. The focused Chrome test covers offer activation. The full UI and client pass remains Task 7. |
+| Model investigation | Configured discovery and swaps now use the bounded loop. Signed-in tests use scripted HTTP responses. Real model behavior remains open. Chrome exercised the offline UI. Two fresh bearer accounts exercised the published SDK flow and isolation. |
 
 ## Open decisions
 
@@ -175,7 +177,7 @@ The following decisions govern the [revised design](docs/superpowers/specs/2026-
 
 ## Current status
 
-See [build sequence and current checkpoint](#build-sequence-and-current-checkpoint) for the active branch. The original seven-stage build at `d54f162` and its [archived results](docs/local-verification.md#baseline-at-d54f162) remain historical. The user authorized publishing progress through Task 5 and this documentation update on the [investigation branch](https://github.com/pratham-hub1/twiggy-genie/tree/codex/genie-investigation). Private scenarios remain outside source control.
+See [build sequence and current checkpoint](#build-sequence-and-current-checkpoint) for the active branch. The original seven-stage build at `d54f162` and its [archived results](docs/local-verification.md#baseline-at-d54f162) remain historical. The user authorized publishing progress through Task 6 including its documentation on the [investigation branch](https://github.com/pratham-hub1/twiggy-genie/tree/codex/genie-investigation). Remote `46abe7f` was verified after the Task 6 push. Task 7 is local. Private scenarios remain outside source control.
 
 On 21 December 2026 the user authorized public repository creation and the initial push. The [GitHub repository](https://github.com/pratham-hub1/twiggy-genie) was created after the brief unlocked. Deployment and billing still require separate approval. Hosting, live model and successful high-value evaluator checkout remain open.
 
