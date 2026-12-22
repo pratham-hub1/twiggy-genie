@@ -15,7 +15,7 @@ This is the project's decision record. Use it to recover the current scope, the 
 
 ## Documentation index
 
-- [Current local verification](docs/local-verification.md#task-5-checkpoint) and [reproduction](README.md#reproduction) for the tested revision and reproducible commands.
+- [Current local verification](docs/local-verification.md#task-6-checkpoint) and [reproduction](README.md#reproduction) for the tested revision and reproducible commands.
 
 - [Official Round 2 problem statement](#official-round-2-problem-statement) for the supplied requirements, points, and evaluation checklist.
 - [Architecture design](ARCHITECTURE.md) for module boundaries, durable state, and the complete order journey.
@@ -61,14 +61,20 @@ This is the project's decision record. Use it to recover the current scope, the 
 
 ### Build sequence and current checkpoint
 
-The user authorized phased local implementation on 22 December 2026. **Tasks 1–5 are complete through `81db085` on `codex/genie-investigation`. Task 6 has not started.** The [checkpoint record](docs/local-verification.md#task-5-checkpoint) lists the tested code, commands and results. The [revised plan](docs/superpowers/plans/2026-12-21-genie-investigation.md) tracks work remaining.
+The user authorized phased local implementation on 22 December 2026. **Tasks 1–6 complete locally through `f5109ca` on `codex/genie-investigation`.** See the [Task 6 results](docs/local-verification.md#task-6-checkpoint) and [remaining plan](docs/superpowers/plans/2026-12-21-genie-investigation.md). The full browser and client work in Task 7 has not started.
+
+**Task 6 browser dependency.** The user moved minimum browser support and its focused browser check into step 6.4. Display the actual options, restrictions and projected basket terms before acknowledging first display. Keep selection and replacement controls disabled until acknowledgement succeeds. Task 7 retains wider UI work and the full browser and client checks.
+
+**Task 6 recovery decisions.** On 22 December the user chose to migrate known chat IDs and require a versioned chat request for existing conversations. Old tabs must refresh. Keep carts, sign-in and public MCP intact. For an interrupted placement, check the exact owner and confirmation. Block new writes while late placement is possible. Only a locked check of expiry or invalidation can release the block without a winner. Show fresh state and require a new action. Never automatically retry. Claim even a blocked or recovery-only event before reconciliation. A duplicate of either can only observe status, including after restart.
+
+**Cuisine matching.** The user chose case-insensitive equality from discovery through locked selection. Capitalization alone does not invalidate an offer. A different cuisine still fails the requested predicate and requires fresh selection.
 
 | Boundary | Current state |
 | --- | --- |
 | Independent scoring | Task 1 added source checks and sealed the private scenarios. The current runner lacks required evidence. Collection, calibration and paired comparison remain Task 8. |
-| Chat and catalogue | Tasks 2–3 introduced permission checks, retained limits and basket projections. The count and relevance fixes apply to offline chat and the separately tested model loop. |
+| Chat and catalogue | Tasks 2–3 introduced permission checks, retained limits and basket projections. The count and relevance fixes apply to offline chat and the integrated model loop. |
 | Commerce | Task 4 added optional guarded selections, destination revisions and durable edit receipts. Ordinary bearer clients can still use the eight required tools directly. |
-| Model investigation | Task 5 exercised bounded reads and verified proposals with scripted HTTP responses. The signed-in chat handler still calls the original interpreter. Connecting the loop, registering edits, acknowledging displays and recovering events remain Task 6. Browser and client rechecks follow in Task 7. |
+| Model investigation | Configured discovery and swaps now use the bounded loop. Signed-in tests use scripted HTTP responses. Real model behavior remains open. The focused Chrome test covers offer activation. The full UI and client pass remains Task 7. |
 
 ## Open decisions
 
@@ -160,7 +166,7 @@ The following decisions govern the [revised design](docs/superpowers/specs/2026-
 | Receipt cleanup | On 22 December the user chose a hard 24-hour access cutoff. At startup and every 15 minutes, purge expired Genie command, binding and result details plus duplicate references and expired public keyed adds containing `expected_selection`. Keep minimal consumed Genie keys for the account lifetime. Leave legacy public receipt rows and ordinary judge calls unchanged. An immediate Genie selection needs a registered verified target even without a displayed offer. |
 | Basket terms | The user chose the resulting basket estimate as the primary ETA. A changed price, changed location basis or slower basket requires a new choice. A faster basket is allowed if the other terms and current eligibility still hold. |
 | Destination and dish changes | Under delegated judgement, bind the destination revision and user-selected conditions through the locked Genie edit. Any intervening address change or failed condition, including a milder swap that no longer qualifies, requires refreshed options and a fresh choice. Preserve the draft. [Rationale and scope](docs/superpowers/specs/2026-12-21-genie-investigation-design.md#switching-and-changed-offers) |
-| Ambiguous dishes and staged switches | On 22 December the user confirmed numbered verified choices for ambiguous names. Even two ₹272 Kadai Paneer dishes at R025 differ in spice. Only a unique match or a clear delegation may proceed directly. For a restaurant change requiring new limits, keep the old cart untouched and the proposed change read-only until trusted dispatch uses the atomic write. Commerce implemented the write in Task 4. Chat adoption remains Task 6. |
+| Ambiguous dishes and staged switches | On 22 December the user confirmed numbered verified choices for ambiguous names. Even two ₹272 Kadai Paneer dishes at R025 differ in spice. Only a unique match or a clear delegation may proceed directly. For a restaurant change requiring new limits, keep the old cart untouched and the proposed change read-only until acceptance. Step 6.4 connects the Task 4 atomic switch to the displayed offer. |
 | Portions and options | On 22 December the user chose separate counts for both policies. Verify the whole basket for the requested portions. Limit the displayed choices independently, up to three. “Show 2 Kadai Paneer” needs a question about portions versus options before any choice. Keep the original limits on the reply. A count of diners alone does not establish portions. The specific “chicken biryani for two” convention still applies. |
 | Relevance and the last read | The user approved independent checks of dish name, restaurant, cuisine and spice for both policies. A restaurant name containing “Biryani” cannot make Gulab Jamun a biryani. A partial dish match needs a shared food word and an explicit alternative label. The offline search starts from the requested target. If model reads drift, reserve the last available read for that target within the existing budget. Only the model can rank its returned candidates. Incomplete evidence allows uncertainty and no automatic addition. |
 | Unresolved allergy | On 22 December the user chose factual read-only help, tracking and explicit cancellation of an existing order while an allergy is unresolved. Block selection and checkout. Preserve known restrictions, ask for clarification and allow explicit abandonment. A budget revision cannot replace unrelated exclusions. |

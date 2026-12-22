@@ -2,11 +2,11 @@
 
 Design proofs for the reviewed [Twiggy Genie architecture](../ARCHITECTURE.md). They model the locked product rules and the implementation assumptions. A proof below applies if the code, storage, and transport meet those assumptions. [Local implementation evidence](local-verification.md) is tracked separately.
 
-## Applicability through Task 5
+## Applicability through Task 6
 
 These arguments concern the original Commerce, MCP and Genie transitions. The [investigation proofs](genie-investigation-proofs.md#verification-status) add P1–P7 for permission, evidence, timed choices, guarded edits, bounded recovery and evaluation. The [current matrix](correctness-plan.md#verification-matrix) links tested properties to code and entry points.
 
-A read or a proposed option creates no order. A registered guarded edit can change a draft only under Commerce validation. An edit receipt confers no checkout authority. The checkout argument still requires the same owner, current preview and approvals. Extending this argument to displayed choices requires the acknowledgement, event and recovery checks in Tasks 6–7. The [Task 5 tests](local-verification.md#task-5-checkpoint) cover the investigation loop separately from signed-in dispatch.
+A read or a proposed option creates no order. A registered guarded edit can change a draft only under Commerce validation. An edit receipt confers no checkout authority. The checkout argument still requires the same owner, current preview and approvals. [Task 6 checks](local-verification.md#task-6-baseline) exercise acknowledgement, binding, guarded edits and recovery through signed-in HTTP. A focused browser run covers delayed activation. T7 retains broader browser coverage.
 
 ## State, assumptions, and proof approach
 

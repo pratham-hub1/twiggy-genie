@@ -4,11 +4,11 @@ Twiggy Genie is a food ordering simulator. The React assistant and external MCP 
 
 ## Current implementation
 
-**Tasks 1–5 of 8 are complete locally** on [the investigation branch](https://github.com/pratham-hub1/twiggy-genie/tree/codex/genie-investigation) through [`81db085`](https://github.com/pratham-hub1/twiggy-genie/commit/81db085). The [full suite](docs/local-verification.md#task-5-checkpoint) passed 144 tests in 13 files. Typecheck, production build and a 93-test cross-module rerun passed.
+**Tasks 1–6 of 8 are complete locally** through `f5109ca` on `codex/genie-investigation`. The [Task 6 checks](docs/local-verification.md#task-6-checkpoint) passed 166 tests, typecheck, production build and a focused Chrome journey.
 
-- **Chat today** uses offline rules by default. It distinguishes browsing from ordering, portions from option counts, and dish names from restaurant names. The configured model path still uses a single `plan_order` response.
-- **Tested separately** are Commerce's guarded edits and receipts, plus a bounded model loop that requests search or menu evidence and ranks verified choices. Local scripted responses exercised that loop through the MCP SDK.
-- **Pending** are chat integration and durable recovery (Task 6), updated browser and client journeys (Task 7), and paired evaluation (Task 8). The [verification matrix](docs/correctness-plan.md#verification-matrix) tracks live hosting, real model access and evaluator compatibility separately.
+- **Signed-in chat** uses offline rules by default. Configured discovery and swaps can investigate through bounded search and menu reads. Local tests use scripted HTTP responses. Direct commands and checkout stay under server control.
+- **Offers and recovery** bind choices to verified basket terms. The browser acknowledges displayed offers before enabling selection. Chat records event IDs and reconciles interrupted edits and purchases without automatic resubmission.
+- **Remaining work** includes the full browser and client journeys (Task 7) and paired evaluation (Task 8). [Live and evaluator checks](docs/correctness-plan.md#verification-matrix) remain separate.
 
 ## Local setup
 
@@ -46,21 +46,23 @@ Open [the local app](http://127.0.0.1:3000) at the configured `APP_ORIGIN`. The 
 
 Sign up with an email, a password of at least ten characters and a delivery profile. Try a Bengaluru vegetarian profile. Ask for “order D0618 under 300 within 30 minutes”, then “make it two”. The cart stays at ₹272. Ask for “preview” and confirm the displayed snapshot. A separate “order 6 D0001” costs ₹2,058 and needs two distinct confirmations. The Profile screen can issue an external MCP credential for the same owner.
 
-To test discovery, try “show 2 Kadai Paneer under 600”. Reply “portions” to check the combined price or “options” to limit the number of choices. For a recommendation, select the displayed option before confirming its separate checkout preview. A switch requiring a new replacement-only cap stays read-only in this chat version.
+To test discovery, try “show 2 Kadai Paneer under 600”. Reply “portions” to check the combined price or “options” to limit the number of choices. For a recommendation, select the displayed option before confirming its separate checkout preview. For a restaurant change, review the replacement and its limits before accepting. Declining keeps the existing cart. Refresh older browser tabs after migration.
 
 The browser streams tool names and text over a newline-delimited JSON response. The cart panel also refreshes independently. An unavailable selection leaves the cart unchanged. When alternatives are available, choose a numbered option before adding it. Follow-up edits and confirmation are checked against the observed cart or preview. A separate protected page at `/approve/<confirmation_id>` handles additional approval for an external assistant.
 
-The default **offline demo** uses rule-based interpretation for local workflow testing. Its vocabulary is limited and it cannot demonstrate model quality. The server adapter accepts GENIE_PROVIDER=openai-compatible with GENIE_ENDPOINT set to a complete chat-completions URL, GENIE_MODEL and a server-only GENIE_API_KEY. It consumes a streamed plan_order proposal and validates the arguments. Trusted code dispatches the actual MCP tools and renders results. Approval is outside the provider tools. The default configuration makes no paid or remote inference calls.
+The default **offline demo** uses rule-based interpretation for local workflow testing. Its vocabulary is limited and it cannot demonstrate model quality. The server adapter accepts GENIE_PROVIDER=openai-compatible with GENIE_ENDPOINT set to a complete chat-completions URL, GENIE_MODEL and a server-only GENIE_API_KEY. It accepts structured `twiggy_decision` calls for search, menu, proposal, clarification or stopping. Trusted code dispatches the actual MCP tools and renders results. Approval is outside the provider tools. The default configuration makes no paid or remote inference calls.
 
 ## Reproduction
 
-Run the local checks with the dedicated test database. Tests can replace catalogue data there. The last command repeats the focused checkpoint and overlaps the full suite.
+Run the local checks with the dedicated test database. Tests can replace catalogue data there. The focused suites overlap the full run. The last command uses installed Chrome with a temporary profile.
 
 ```sh
 npm run typecheck
 npm run build
 npm test
-npm test -- tests/investigate.test.ts tests/permission.test.ts tests/genie.test.ts tests/evidence.test.ts tests/catalogue.test.ts tests/mcp.test.ts
+npm test -- tests/turns.test.ts tests/genie.test.ts tests/investigate.test.ts
+npm test -- tests/mcp.test.ts tests/checkout.test.ts tests/orders.test.ts
+npm run test:browser -- --offers
 ```
 
 **Other commands have different evidence scopes.** `npm run test:browser` uses installed Chrome and a temporary profile. `npm run smoke` creates a fresh evaluator account and a simulated order in the configured development database. The [archived browser and smoke runs](docs/local-verification.md#baseline-at-d54f162) predate this checkpoint.

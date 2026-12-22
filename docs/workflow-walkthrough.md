@@ -4,16 +4,16 @@ These examples illustrate the original design. Dialogue is illustrative and does
 
 This walkthrough traces the design through **Genie, MCP, and Commerce**. It uses original catalogue records, calculated values, and isolated state examples. IDs such as `C1`, `P1`, and `O1` label a scenario. No server, database, MCP client, or model was run. See the [architecture](../ARCHITECTURE.md), [wire contract](mcp-contract.md), and [workflow proofs](workflow-proofs.md) for the rules used in each trace.
 
-## Current paths through Task 5
+## Current paths through Task 6
 
 | Example | What the current checkpoint exercises |
 | --- | --- |
-| Browse two portions of Kadai Paneer under ₹300 versus two options under ₹300 | Offline chat and the separately scripted loop price portions together and limit suggestions independently. An unclear count calls for clarification. Browsing leaves the cart unchanged. |
+| Browse two portions of Kadai Paneer under ₹300 versus two options under ₹300 | Offline and scripted model-backed chat price portions together and limit suggestions independently. An unclear count calls for clarification. Browsing leaves the cart unchanged. |
 | Find two D1955 under ₹300 | The projection includes both ₹148 units. The ₹296 result fits an empty basket. Any retained lines also count. |
-| Request an unfamiliar dish | The new loop can request search and then a menu from the local MCP service before proposing a verified option. [Scripted tests](../tests/investigate.test.ts) drive that loop. The configured chat path still requests one interpretation. |
-| Accept a replacement requiring a new cap | Commerce can check a guarded switch atomically. Chat still keeps this request read-only until integration. |
+| Request an unfamiliar dish | Configured chat can request evidence and rank verified options. [Signed-in tests](../tests/genie.test.ts) use local scripted responses. No real model was evaluated. |
+| Accept a replacement requiring a new cap | The browser shows terms and acknowledges display. A switch from a numbered choice inherits that offer’s deadline. Acceptance binds the cap and the replacement in one edit. Decline preserves the old draft. Checkout still requires confirmation. |
 
-The following journeys retain the original design examples. Use the [checkpoint record](local-verification.md#task-5-checkpoint) to identify actual runs.
+The following journeys retain the original design examples. Use the [checkpoint record](local-verification.md#task-6-baseline) to identify actual runs.
 
 ## Journey A — Genie orders within the user's limits
 
@@ -160,7 +160,7 @@ This diagram shows the business gates for a new placement, after identity and ex
 
 ## Verification requiring implementation or live access
 
-Use the [matrix](correctness-plan.md#verification-matrix) for current coverage. Local PostgreSQL and SDK tests cover selected races and calls. The original Chrome and smoke runs are [archived](local-verification.md#baseline-at-d54f162). Revised chat recovery, first display and expiry, browser and client journeys and the paired evaluation still require Tasks 6–8.
+Use the [matrix](correctness-plan.md#verification-matrix) for current coverage. Local PostgreSQL and SDK tests cover selected races and calls. The original Chrome and smoke runs are [archived](local-verification.md#baseline-at-d54f162). Task 6 adds HTTP recovery and display checks plus a focused Chrome journey. Full browser, client and paired evaluation work remains in Tasks 7–8.
 
 | Area | Why documents cannot settle it | Required evidence before claiming it works |
 | --- | --- | --- |

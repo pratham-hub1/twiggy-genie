@@ -1,5 +1,38 @@
 # Local verification
 
+## Task 6 checkpoint
+
+**Local implementation** — `f5109ca` on `codex/genie-investigation`, 22 December 2026. Windows, Node 24.16.0, npm 12.2.0, PostgreSQL 16.11, dedicated test database, offline rules and scripted local HTTP provider. [Reproduction commands](../README.md#reproduction) and [new signed-in checks](../tests/turns.test.ts) cover the integrated path.
+
+| Serial checks | Observed result |
+| --- | --- |
+| `npm run typecheck` and `npm run build` | Passed before and after the implementation commit. |
+| `npm test` | 166/166 passed in 14 files before and after the implementation commit. Test timeouts unchanged. |
+| `npm run test:browser -- --offers` | Passed before and after commit. Headless Chrome verified delayed activation, basket terms, choice, restaurant switch and separate preview. |
+
+These runs do not verify the full Task 7 browser and smoke journey, real inference, sealed comparison, live hosting or high-value evaluator success. The restart tests recreate handlers and database connections in the test process. They do not simulate a machine power loss.
+
+**Separate documentation and model checks.** Scanned 16 tracked Markdown files. Corrected the renamed review section and confirmed all 255 local links including 115 section references. The official brief, frozen design, original plan and Task 7–8 steps are unchanged. The three Node proof examples passed again. The finite transition model visited 104 states and 1,664 edges. The timer, basket, receipt and evaluation examples check bounded cases only.
+
+
+## Task 6 baseline
+
+On 22 December 2026 at `aec98a8`, local PostgreSQL accepted connections on loopback port 55673. On Windows, `npm test` passed 144/144 tests in 13 files against the dedicated test database before implementation. This verifies the starting revision only.
+
+**Static compatibility check.** [Chat.tsx](../web/src/Chat.tsx) sent the prompt ID with choices and switches but did not call the planned display endpoint. Enforcing the new server rule alone would reject both actions. This is a dependency found by inspection. The focused check below followed the approved scope change.
+
+**Steps 6.1–6.2.** On `aec98a8` with new tests, `npm test -- tests/turns.test.ts tests/genie.test.ts` passed 30 existing tests and failed all three new cases. A bare request already returned options without a write. Display acknowledgement returned 404, a restarted handler lost the winning ID on replay, and replacing the recent history with 100 other IDs allowed conflicting reuse. The migration cannot reconstruct IDs already evicted. See the [approved rollout](../Notebook.md#build-sequence-and-current-checkpoint).
+
+**Step 6.3.** Working tree based on `aec98a8`. Typecheck passed. With `-t '^(?!selection is not approval)'` to isolate the outstanding step 6.4 test, `npm test -- tests/turns.test.ts tests/genie.test.ts` passed 35 with one skipped. After adding two more recovery cases, `npm test -- tests/turns.test.ts tests/selection.test.ts tests/checkout.test.ts` passed 32 with one skipped. The sets overlap. Recreated handlers recovered the exact order, and a committed edit to two units was reported separately from an external change to three. A held-back add failed after fencing. A lost placement blocked edits until locked expiry and a new action.
+
+**Step 6.4.** Five display tests initially failed. After integration, `npm test -- tests/turns.test.ts tests/genie.test.ts` passed 42/42. Typecheck and build passed. `npm run test:browser -- --offers` initially found enabled actions while display was unconfirmed. The focused Chrome rerun passed with delayed acknowledgement, basket terms, selection, switch and a separate checkout preview. A subsequent cuisine probe rejected unchanged and capitalized Desserts. Sharing case-insensitive matching fixed both and still rejected Chinese. `npm test -- tests/turns.test.ts tests/catalogue.test.ts tests/selection.test.ts tests/genie.test.ts` passed 65/65. Model-path verification follows in step 6.5.
+
+**Step 6.5.** Five model-path checks initially failed with the one-shot interpreter. After connection, seven focused cases passed, including both policies on unchanged, capitalized and changed cuisine. Two further tests caught missing menu refresh and missing source restaurant in the switch prompt. After the fixes, `npm test -- tests/turns.test.ts tests/genie.test.ts tests/investigate.test.ts` passed 85/85. The scripted provider chose a different ranking from input order. Interrupted, contradictory and mixed-destination proposals caused no edit. A changed price produced a new, unacknowledged offer before any edit.
+
+**Step 6.6.** `npm test -- tests/turns.test.ts tests/genie.test.ts` passed 52/52. `npm test -- tests/mcp.test.ts tests/checkout.test.ts tests/orders.test.ts` passed 15/15. An additional assertion in `npm test -- tests/turns.test.ts -t "outstanding placement"` then failed. A quantity command first received while placement was uncertain reached `update_cart` on redelivery after preview expiry. Recovery had returned before claiming the blocked command ID. Both the blocked event and the status-only event reproduced the issue after handler restart.
+
+**Recovery fix.** Consume incoming IDs before recovery. The isolated replay check passed. One combined run passed 51 tests and timed out on “selection is not approval” at the existing 15-second limit. With the same code and limits, `npm test -- tests/turns.test.ts tests/genie.test.ts --reporter=verbose` passed 52/52, including that case in 1,282 ms. The cause of the timing variation remains unconfirmed.
+
 ## Task 5 checkpoint
 
 On 22 December 2026 the [investigation branch](https://github.com/pratham-hub1/twiggy-genie/tree/codex/genie-investigation) reached [`81db085`](https://github.com/pratham-hub1/twiggy-genie/commit/81db085). Local environment was Windows, Node 24.16.0, npm 12.2.0 and PostgreSQL 16.11. The suite uses a disposable database ending in `_test`. See [reproduction](../README.md#reproduction) and the [verification matrix](correctness-plan.md#verification-matrix).
@@ -10,7 +43,7 @@ On 22 December 2026 the [investigation branch](https://github.com/pratham-hub1/t
 | `npm test` | 144 passed across 13 files. Includes database, signed-in HTTP, MCP SDK and local scripted provider tests. |
 | `npm test -- tests/investigate.test.ts tests/permission.test.ts tests/genie.test.ts tests/evidence.test.ts tests/catalogue.test.ts tests/mcp.test.ts` | 93 passed across six files on the committed tree. These overlap the full suite. |
 
-The signed-in handler still uses the original interpreter. Task 5 tests drive the new investigation loop separately. No real provider or private comparison was run. Chat integration and event recovery (Task 6), revised browser and smoke journeys (Task 7), and collection and paired evaluation (Task 8) remain open. The historical 40/40 handling and 17/40 fulfilment counts below cannot be transferred to this revision. Hosting, real-client behavior after idle and high-value evaluator success are unverified.
+At Task 5 the signed-in handler used the original interpreter. Task 5 tests drove the new investigation loop separately. No real provider or private comparison was run. Chat integration and event recovery (Task 6), revised browser and smoke journeys (Task 7), and collection and paired evaluation (Task 8) were open at that checkpoint. The historical 40/40 handling and 17/40 fulfilment counts below cannot be transferred to this revision. Hosting, real-client behavior after idle and high-value evaluator success are unverified.
 
 ## Revised checkpoint history
 
