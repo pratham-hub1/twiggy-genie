@@ -424,3 +424,45 @@ test("abandoning an unresolved request leaves active limits intact", async () =>
   expect(next.cart.revision).toBe(start.cart.revision);
   expect(next.cart.constraints.exclude_allergens).toEqual(["dairy"]);
 });
+
+test("fourth dish is found before a two-unit shortlist truncates", async () => {
+  const { turn } = await setup();
+  const reply = await turn("order 2 from Spice Kitchen 79 under 300");
+  expect(reply.trace).toContain("search_restaurants");
+  expect(reply.preview?.cart.items[0]).toMatchObject({
+    dish_id: "D1955",
+    quantity: 2,
+  });
+  expect(reply.cart.total).toBe(296);
+});
+test("named milder swap keeps paneer and excludes rice", async () => {
+  const { turn } = await setup();
+  await turn("order D0618");
+  const swap = await turn("swap the paneer for less spicy paneer");
+  const next = swap.cart.items[0];
+  expect(next.name).toMatch(/paneer/i);
+  expect(next.dish_id).not.toBe("D0606");
+  const { source } = await import("../server/catalogue/seed.js");
+  const replacement = source().dishes.find((d) => d.id === next.dish_id)!;
+  expect(replacement.spice_level).toBeLessThan(4);
+});
+test("offers show basket totals and enforce the cap after existing lines", async () => {
+  const { turn } = await setup();
+  await turn("order D0618");
+  const reply = await turn("show Kadai Paneer under 550");
+  const offer = reply.options.find(
+    (o: { dish_id: string }) => o.dish_id === "D0601",
+  );
+  expect(offer.basket_total).toBe(544);
+  expect(offer.lines).toHaveLength(2);
+  expect(offer.minutes).toBe(32);
+  expect(offer.reference).toBeTruthy();
+  expect(offer.reasons.length).toBeGreaterThan(0);
+  const tight = await turn("show Kadai Paneer under 500");
+  expect(
+    tight.options?.some(
+      (o: { restaurant: string }) => o.restaurant === "Dosa Co 25",
+    ),
+  ).toBe(false);
+  expect(tight.cart.total).toBe(272);
+});

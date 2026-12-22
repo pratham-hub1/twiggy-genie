@@ -9,7 +9,7 @@ import { origin, Problem } from "../values.js";
 import { recordApproval, winningOrderId } from "../checkout/service.js";
 import { connect, type Call, type Emit } from "./client.js";
 import { interpret, type Usage } from "./provider.js";
-import { find, type Option } from "./options.js";
+import { find, projectOffer, type Option } from "./options.js";
 import { admit, kitchenFor } from "./permission.js";
 import { tighten, IncompatibleLimits } from "../cart/limits.js";
 import { isDeepStrictEqual } from "node:util";
@@ -436,10 +436,16 @@ async function respond(
       await applyLimits({});
       return update({ kind: "remove_item", line_id });
     }
-    const { dishes } = await call("get_menu", {
+    const menu = await call("get_menu", {
       restaurant_id: cart.restaurant_id,
     });
-    const current = dishes.find((d) => d.dish_id === dish_id)!;
+    const { dishes } = menu;
+    const current = dishes.find((d) => d.dish_id === dish_id);
+    if (!current) return stale;
+    const swapLimits = tighten(
+      tighten(cart.constraints, state.limits),
+      scope.limits,
+    );
     const milder = scope.milder;
     const named = scope.replacement;
     if (!milder && !named) return clarify;
@@ -451,7 +457,16 @@ async function respond(
           (!named ||
             d.dish_id.toLowerCase() === named ||
             d.name.toLowerCase().includes(named)) &&
-          (!milder || d.spice_level < current.spice_level),
+          (!milder || d.spice_level < current.spice_level) &&
+          projectOffer(
+            menu.restaurant,
+            d,
+            matches[0].quantity,
+            swapLimits,
+            cart,
+            menu,
+            dish_id,
+          ),
       )
       .sort((a, b) => a.spice_level - b.spice_level || a.price - b.price)[0];
     if (!replacement)
@@ -498,7 +513,12 @@ async function respond(
         : { query: scope.target }),
     };
   }
-  const found = await find(call, plan, limits, cart?.constraints);
+  const found = await find(call, plan, limits, cart, {
+    owner: p.owner,
+    turn: event.event_id,
+    version: version(cart),
+    scope,
+  });
   const { match } = found;
   const options = found.matches ?? found.options;
   if (
@@ -523,12 +543,9 @@ async function respond(
   return {
     outcome: "unavailable",
     text:
-      "I couldn’t find an eligible " +
-      (plan.restaurant ||
-        plan.filters?.query ||
-        plan.filters?.cuisine ||
-        "match") +
-      " in your city’s menu. " +
+      (found.complete
+        ? "No eligible match came back for those filters. "
+        : "I couldn’t verify a match in the results I checked. ") +
       (options?.length
         ? "Which alternative would you like?"
         : "Would you like to try a different dish?"),

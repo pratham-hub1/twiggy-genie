@@ -1,0 +1,128 @@
+import { test, expect } from "vitest";
+import { readSeed } from "../scripts/cases.js";
+import { expectedMinutes } from "../scripts/reference.js";
+import {
+  unitCeiling,
+  EvidenceLedger,
+  projectBasket,
+} from "../server/genie/evidence.js";
+import { admit } from "../server/genie/permission.js";
+import type { Dish, Restaurant } from "../server/catalogue/seed.js";
+
+test("quantity ceiling exactly matches whole basket arithmetic", () => {
+  expect(unitCeiling(30000, 0, 2, true)).toBe(14999);
+  expect(unitCeiling(30000, 0, 2, false)).toBe(15000);
+  expect(unitCeiling(30000, 27200, 2, true)).toBe(1399);
+  expect(() => unitCeiling(30000, 0, 0, true)).toThrow();
+  let n = 0,
+    miss = 0;
+  for (const b of [0, 1, 100, 27200, 29999, 30000, 200000, 200001, 10000000000])
+    for (const c of [0, 1, 14800, 27200, b, b + 1])
+      for (let q = 1; q <= 100; q++)
+        for (const strict of [true, false]) {
+          const u = unitCeiling(b, c, q, strict);
+          for (const p of new Set([
+            0,
+            1,
+            14800,
+            15000,
+            18600,
+            Math.max(0, u - 1),
+            Math.max(0, u),
+            Math.max(0, u + 1),
+          ])) {
+            if (p <= u !== (strict ? c + q * p < b : c + q * p <= b)) miss++;
+            n++;
+          }
+        }
+  expect({ n, miss }).toEqual({ n: 68518, miss: 0 });
+});
+test("filter before truncation retains every qualifying witness", () => {
+  let n = 0,
+    lost = 0,
+    miss = 0;
+  const dishes = readSeed<Dish>("dishes");
+  for (const r of readSeed<Restaurant>("restaurants").filter(
+    (r) => r.is_open,
+  )) {
+    const ps = dishes
+      .filter((d) => d.restaurant_id === r.id && d.veg_type === "veg")
+      .map((d) => d.price * 100);
+    for (let cap = 100; cap <= 100000; cap += 100) {
+      const u = unitCeiling(cap, 0, 2, true),
+        possible = ps.some((p) => p * 2 < cap);
+      if (
+        ps
+          .filter((p) => p < cap)
+          .slice(0, 3)
+          .some((p) => p * 2 < cap) !== possible
+      )
+        lost++;
+      if (ps.filter((p) => p <= u).slice(0, 3).length > 0 !== possible) miss++;
+      n++;
+    }
+  }
+  expect({ n, lost, miss }).toEqual({ n: 111000, lost: 3996, miss: 0 });
+});
+test("evidence expires with its exact owner, scope, version or turn", () => {
+  const binding = {
+    owner: "u",
+    turn: "t",
+    version: "c/1",
+    scope: admit("order D0618", null),
+  };
+  const ledger = new EvidenceLedger(binding);
+  const original = { dish_id: "D0618", price: 272 };
+  const ref = ledger.record(1, "R025", original);
+  original.price = 0;
+  expect(ledger.resolve(ref, binding)?.price).toBe(272);
+  for (const change of [
+    { owner: "other" },
+    { turn: "t2" },
+    { version: "c/2" },
+    { scope: admit("order D0602", null) },
+  ])
+    expect(ledger.resolve(ref, { ...binding, ...change })).toBeUndefined();
+  expect(ledger.resolve("invented", binding)).toBeUndefined();
+  const actual = { quantity: 1, query: "paneer", max_price: 250 };
+  ledger.cover({
+    kind: "search",
+    filter: actual,
+    has_more: false,
+    restaurants: [],
+  });
+  expect(ledger.covers({ ...actual, max_price: 300 })).toBe(false);
+  expect(ledger.covers(actual)).toBe(true);
+  const partial = new EvidenceLedger(binding);
+  partial.cover({
+    kind: "search",
+    filter: actual,
+    has_more: true,
+    restaurants: ["R025"],
+  });
+  expect(partial.covers(actual)).toBe(false);
+});
+test("projections recompute retained, merged, swapped and switched lines", () => {
+  const slow = { dish_id: "D0602", quantity: 1, unit_price: 272, minutes: 40 };
+  const fast = { dish_id: "D0618", quantity: 1, unit_price: 272, minutes: 20 };
+  expect(projectBasket([slow], fast)).toMatchObject({
+    basket_total: 544,
+    minutes: 40,
+  });
+  expect(projectBasket([slow], fast, { replace: "D0602" })).toMatchObject({
+    basket_total: 272,
+    minutes: 20,
+  });
+  expect(projectBasket([slow], fast, { switch: true })).toMatchObject({
+    basket_total: 272,
+    minutes: 20,
+  });
+  expect(projectBasket([fast], fast)?.lines).toEqual([
+    { dish_id: "D0618", quantity: 2, unit_price: 272 },
+  ]);
+  expect(projectBasket([{ ...fast, quantity: 100 }], fast)).toBeUndefined();
+  expect(
+    projectBasket([{ ...slow, minutes: 32 }], { ...fast, minutes: 27 })
+      ?.minutes,
+  ).toBe(expectedMinutes(["D0602", "D0618"], "Bengaluru"));
+});
