@@ -31,9 +31,13 @@ The first no-argument `npm run eval:blind` stalled at a circular top-level impor
 | `npm run eval` | Exit 0. Public handling 40/40, eligible first choices 17/17, fulfilment 17/40, zero reported violations and unresolved rows. Supplements 2/2 separately. Mean 6.5 calls and 264.25 ms per original, ₹0. The earlier versioned capture records 230.15 ms. The independent data check agreed on both runs. |
 | `npm start` | Compiled HTML and JS returned 200 on loopback port 37943. Offline mode confirmed. Unauthenticated POST /mcp returned 401. Temporary server stopped. |
 
+**Committed check.** The focused evaluation and comparison suites passed again at `365dd06` with 17/17 tests. The code and public capture were unchanged from `924e80d`.
+
 **Bounded reasoning.** The three existing Node examples reproduced their documented counts, including 104 states and 1,664 edges. Comparison tests separately covered all 12,341 four-way partitions of 40 and 3,200 gate inputs. These are finite checks under the documented assumptions.
 
-**Documentation audit.** One stale finding-status link was corrected. Across 16 tracked Markdown files, 297 local links resolved, including 135 section targets. The official brief matched `d54f162`. The original plan, archived report, approved spec, seed files and frozen scoring sources remained unchanged. The revised checklist has 47 checked steps and 4 pending. The first local run and frozen manifest still match their recorded digests. The staged public evidence contained exactly IDs 1–42 and passed the privacy scan.
+**Documentation audit at `365dd06`.** One stale finding-status link was corrected. Across 16 tracked Markdown files, 297 local links resolved, including 135 section targets. The official brief matched `d54f162`. The original plan, archived report, approved spec, seed files and frozen scoring sources remained unchanged. The revised checklist has 47 checked steps and 4 pending. The first local run and frozen manifest still match their recorded digests. The staged public evidence contained exactly IDs 1–42 and passed the privacy scan.
+
+**Publication check after `365dd06`.** Updated the README with the latest offline metrics and aligned the active guides with the Task 8.5 evidence. All 302 local links across 16 Markdown files resolved, including 140 section references. The verification used the existing serial and committed test logs. This documentation pass did not rerun the application suite.
 
 **8.6–8.9 open.** No configured live endpoint or model, verified ₹0 access or calibrated independent grader. The current runner rejects model and sealed collection. Implement and verify collection, one-attempt recovery and independent private evidence checks before any real pair. No private cases opened or executed in this checkpoint. Comparison controls use synthetic records for the unseen cohort. Blind export and comparison have been checked with missing CLI arguments and synthetic function inputs only. No real review, model benefit, hosting, post-idle access or successful high-value bearer approval is established. The local commits record development progress only.
 
@@ -107,6 +111,8 @@ On 22 December 2026 the [investigation branch](https://github.com/pratham-hub1/t
 At Task 5 the signed-in handler used the original interpreter. Task 5 tests drove the new investigation loop separately. No real provider or private comparison was run. Chat integration and event recovery (Task 6), revised browser and smoke journeys (Task 7), and collection and paired evaluation (Task 8) were open at that checkpoint. The historical 40/40 handling and 17/40 fulfilment counts below cannot be transferred to this revision. Hosting, real-client behavior after idle and high-value evaluator success are unverified.
 
 ## Revised checkpoint history
+
+The table covers Tasks 1–5. Later results are recorded under [Task 6](#task-6-checkpoint), [Task 7](#task-7-checkpoint) and [Task 8](#task-8-in-progress).
 
 Results below come from local checkpoint logs. Each row gives the full suite during the task and a focused rerun on the listed commit. Run the listed files with `npm test --` from the repository root. All five typechecks passed. Counts overlap across revisions. Finite enumerations below describe input coverage, independent of Vitest test counts.
 

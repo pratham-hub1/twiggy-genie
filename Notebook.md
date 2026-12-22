@@ -15,7 +15,7 @@ This is the project's decision record. Use it to recover the current scope, the 
 
 ## Documentation index
 
-- [Current local verification](docs/local-verification.md#task-6-checkpoint) and [reproduction](README.md#reproduction) for the tested revision and reproducible commands.
+- [Current local verification](docs/local-verification.md#task-8-in-progress) and [reproduction](README.md#reproduction) for the tested revision and reproducible commands.
 
 - [Official Round 2 problem statement](#official-round-2-problem-statement) for the supplied requirements, points, and evaluation checklist.
 - [Architecture design](ARCHITECTURE.md) for module boundaries, durable state, and the complete order journey.
@@ -61,7 +61,7 @@ This is the project's decision record. Use it to recover the current scope, the 
 
 ### Build sequence and current checkpoint
 
-The user authorized phased local implementation on 22 December 2026. **Tasks 1–7 complete locally through `3dedcea` on `codex/genie-investigation`.** See the [Task 6 results](docs/local-verification.md#task-6-checkpoint) and [remaining plan](docs/superpowers/plans/2026-12-21-genie-investigation.md). Full and focused Chrome, local SDK smoke and compiled offline startup passed. See [Task 7 results](docs/local-verification.md#task-7-checkpoint).
+The user authorized phased local implementation on 22 December 2026. **Tasks 1–7 and steps 8.1–8.5 passed locally on `codex/genie-investigation`.** The [latest checks](docs/local-verification.md#task-8-in-progress) cover implementation `924e80d`, including 184 tests, full and focused Chrome, SDK smoke and compiled offline startup. See the [current offline metrics](README.md#current-offline-results) and [remaining plan](docs/superpowers/plans/2026-12-21-genie-investigation.md).
 
 **Task 8 evidence and review.** The user approved rejecting unsupported success flags across the 40 originals and both supplements, plus separating the shared loader so both review commands reach validation. Recheck public observations against source data. Keep first choice, successful handling and fulfilment distinct. Require both supplemental orders and their separate mechanisms. A missing proof remains unresolved. The [offline capture](docs/evidence/development-v1.json) and [verification log](docs/local-verification.md#task-8-in-progress) cover development only. The private 24 remain sealed until a verified ₹0 provider, calibration and collection controls are available.
 
@@ -96,7 +96,7 @@ The user authorized phased local implementation on 22 December 2026. **Tasks 1�
 
 ## Deferred decisions
 
-No optional feature has been committed to the build yet. Keep preference memory, push-based tracking, voice, Hinglish, group orders, and time- or weather-based suggestions out of current design discussions. Revisit feature selection once the mandatory journey works on the live link and there is time left, or if the user explicitly raises one earlier.
+G1 streaming and the readable tool trace work locally. Keep preference memory, push-based tracking, voice, Hinglish, group orders, and time- or weather-based suggestions out of current design discussions. Revisit feature selection once the mandatory journey works on the live link and there is time left, or if the user explicitly raises one earlier.
 
 ## Dropped decisions
 
@@ -183,7 +183,7 @@ The following decisions govern the [revised design](docs/superpowers/specs/2026-
 
 ## Current status
 
-See [build sequence and current checkpoint](#build-sequence-and-current-checkpoint) for the active branch. The original seven-stage build at `d54f162` and its [archived results](docs/local-verification.md#baseline-at-d54f162) remain historical. The user authorized publishing progress through Task 7 including its documentation on the [investigation branch](https://github.com/pratham-hub1/twiggy-genie/tree/codex/genie-investigation). Remote `dedfad0` was verified after the Task 7 push. Task 8 is local through 8.5 at `924e80d`. Steps 8.6–8.8 and final reporting remain open. Private scenarios remain outside source control.
+See [build sequence and current checkpoint](#build-sequence-and-current-checkpoint) for the active branch. The original seven-stage build at `d54f162` and its [archived results](docs/local-verification.md#baseline-at-d54f162) remain historical. The user authorized publishing the Task 8.5 checkpoint and updated documentation on the [investigation branch](https://github.com/pratham-hub1/twiggy-genie/tree/codex/genie-investigation). The tested code is `924e80d`. The initial Task 8 evidence record is `365dd06`. Steps 8.6–8.8 and final reporting remain open. Private scenarios remain outside source control.
 
 On 21 December 2026 the user authorized public repository creation and the initial push. The [GitHub repository](https://github.com/pratham-hub1/twiggy-genie) was created after the brief unlocked. Deployment and billing still require separate approval. Hosting, live model and successful high-value evaluator checkout remain open.
 

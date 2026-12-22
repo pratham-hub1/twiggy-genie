@@ -15,7 +15,7 @@ This walkthrough traces the design through **Genie, MCP, and Commerce**. It uses
 | Accept a replacement requiring a new cap | The browser shows terms and acknowledges display. A switch from a numbered choice inherits that offer’s deadline. Acceptance binds the cap and the replacement in one edit. Decline preserves the old draft. Checkout still requires confirmation. |
 | Recover an earlier edit and review again | The historical receipt shows two D0001 at ₹686. A later edit gives three at ₹1,029. Review cart obtains a new preview. An external fourth unit changes the revision and withdraws the old action after refresh. |
 
-The following journeys retain the original design examples. Use the [checkpoint record](local-verification.md#task-7-checkpoint) to identify actual runs.
+The following journeys retain the original design examples. Use the [checkpoint record](local-verification.md#task-8-in-progress) to identify actual runs.
 
 ## Journey A — Genie orders within the user's limits
 

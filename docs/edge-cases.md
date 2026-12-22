@@ -4,7 +4,7 @@ The [Notebook](../Notebook.md) is the decision record and index. The official br
 
 ## Regression coverage during Task 8
 
-See [local results](local-verification.md#revised-checkpoint-history) and [remaining checks](correctness-plan.md#verification-matrix). The later tables describe expected behavior. A scenario is not evidence of a completed run.
+See [local results](local-verification.md#task-8-in-progress) and [remaining checks](correctness-plan.md#verification-matrix). The later tables describe expected behavior. A scenario is not evidence of a completed run.
 
 | Scenario | Checked locally | Integration boundary |
 | --- | --- | --- |
@@ -92,7 +92,7 @@ Use Commerce-level tests to assert state, version changes, and atomicity. Use au
 | Direct add or swap of a dish disallowed by the user's profile | Reject at the Commerce boundary. Cover `veg` vs. egg and non-veg, Jain eligibility, and `eggetarian` vs. non-veg. |
 | Allergy trap via a named dish, a replacement, or an already populated cart | Validate declared allergen overlap. An unsafe edit leaves the cart intact. A cart that became unsafe after a profile change cannot check out. |
 | Declared restriction uses an unknown or ambiguous allergen name | Keep the declaration. Do not infer safety from an empty match to the seven seed codes. Return `ALLERGEN_UNVERIFIED` or ask for the supported restriction that was intended. |
-| Chat adds a dietary constraint or says to ignore a profile restriction | Check a search-only filter and an order restriction separately. Profile protections always apply. Supply order restrictions through `initial_constraints` on first add or an explicit `set_constraints` on the active draft. See the [planned switch handling](superpowers/specs/2026-12-21-genie-investigation-design.md#switching-and-changed-offers) for candidate-only limits. |
+| Chat adds a dietary constraint or says to ignore a profile restriction | Check a search-only filter and an order restriction separately. Profile protections always apply. Supply order restrictions through `initial_constraints` on first add or an explicit `set_constraints` on the active draft. See the [restaurant switch rules](superpowers/specs/2026-12-21-genie-investigation-design.md#switching-and-changed-offers) for candidate-only limits. |
 | Unit price fits but quantity or a swap pushes the total over the cap | Check the resulting total against any explicit cap. Exercise exact boundaries, including how the contract interprets “under ₹300.” A profile default by itself guides recommendations. |
 | Explicit cap or delivery limit is omitted from a follow-up call | Retain the active cart's limit and enforce it. End the limit's scope only when the user revises it, the cart is cleared, or the order is placed. |
 | User lowers the cap below a populated cart's total | Save the new cap without removing items. Invalidate the old preview and block checkout. Genie asks which item to remove or swap. |

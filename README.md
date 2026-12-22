@@ -4,7 +4,7 @@ Twiggy Genie is a food ordering simulator. The React assistant and external MCP 
 
 ## Current implementation
 
-**Tasks 1–7 are complete locally.** [Task 8 development checks](docs/local-verification.md#task-8-in-progress) cover the public fixtures, two separate mechanisms and simulated comparison controls on `codex/genie-investigation`.
+**Tasks 1–7 and steps 8.1–8.5 passed locally.** [Task 8 development checks](docs/local-verification.md#task-8-in-progress) cover the public fixtures, two separate mechanisms and simulated comparison controls on `codex/genie-investigation`.
 
 - **Signed-in chat** uses offline rules by default. Configured discovery and swaps can investigate through bounded search and menu reads. Local tests use scripted HTTP responses. Direct commands and checkout stay under server control.
 - **Offers and recovery** bind choices to verified basket terms. The browser acknowledges displayed offers before enabling selection. Chat records event IDs and reconciles interrupted edits and purchases without automatic resubmission.
@@ -44,7 +44,7 @@ Above ₹2,000 a bearer alone gets APPROVAL_REQUIRED. The owner must sign in sep
 
 Open [the local app](http://127.0.0.1:3000) at the configured `APP_ORIGIN`. The server binds to loopback. Keep `.env`, local database files and credentials private.
 
-Sign up with an email, a password of at least ten characters and a delivery profile. Try a Bengaluru vegetarian profile. Ask for “order D0618 under 300 within 30 minutes”, then “make it two”. The cart stays at ₹272. Ask for “preview” and confirm the displayed snapshot. A separate “order 6 D0001” costs ₹2,058 and needs two distinct confirmations. The Profile screen can issue an external MCP credential for the same owner.
+Sign up with an email, a password of at least ten characters and a delivery profile. Try a Bengaluru vegetarian profile. Ask for “order D0618 under 300 within 30 minutes”, then “make it two”. The two units total ₹272. Ask for “preview” and confirm the displayed snapshot. A separate “order 6 D0001” costs ₹2,058 and needs two distinct confirmations. The Profile screen can issue an external MCP credential for the same owner.
 
 To test discovery, try “show 2 Kadai Paneer under 600”. Reply “portions” to check the combined price or “options” to limit the number of choices. For a recommendation, select the displayed option before confirming its separate checkout preview. For a restaurant change, review the replacement and its limits before accepting. Declining keeps the existing cart. Refresh older browser tabs after migration.
 
@@ -68,7 +68,26 @@ npm run test:browser -- --offers
 
 **Other commands have different evidence scopes.** `--offers` runs a focused subset. After migrating and seeding the local development database, `npm run smoke` creates two fresh evaluator accounts with the same profile, verifies cart isolation, places a simulated order and cancels it. Use a loopback development URL. The [archived browser and smoke runs](docs/local-verification.md#baseline-at-d54f162) predate this checkpoint.
 
-**Development evaluation.** `npm run eval` runs the public 40 and two separate supplements through signed-in HTTP on the test database and writes `eval-results-offline.json`. It verifies effective profiles, observed choices and persisted checkout evidence. A failed required observation exits nonzero. [The repeat](docs/local-verification.md#task-8-in-progress) passed all 40 handling checks with 17 fulfilled orders. The [sanitized evidence](docs/evidence/development-v1.json) includes observations for all 42 cases. Run `npm test -- tests/evals.test.ts tests/compare.test.ts` to replay them and test missing and conflicting evidence.
+**Development evaluation.** `npm run eval` runs the public 40 and two separate supplements through signed-in HTTP on the test database and writes `eval-results-offline.json`. It verifies effective profiles, observed choices and persisted checkout evidence. A failed required observation exits nonzero. The [sanitized evidence](docs/evidence/development-v1.json) includes observations for all 42 cases. Run `npm test -- tests/evals.test.ts tests/compare.test.ts` to replay them and test missing and conflicting evidence.
+
+## Current offline results
+
+The [Task 8.5 run](docs/local-verification.md#task-8-in-progress) on 22 December 2026 tested implementation `924e80d` on loopback. It used offline rules and scripted confirmations. The 40 supplied cases contain 13 distinct requests. Each case counts once, including unavailable requests and clarifications.
+
+| Metric | Observed |
+| --- | ---: |
+| Correct handling under the local rubric | 40/40 |
+| Orders fulfilled after confirmation | 17/40 |
+| Unavailable, cart unchanged | 17/40 |
+| Clarification, cart unchanged | 6/40 |
+| Correct first choices among eligible requests | 17/17 |
+| Detected constraint violations | 0/40 |
+| Unresolved outcomes | 0/40 |
+| Mean MCP calls per original case | 6.5 |
+| Mean elapsed time per original case | 264.25 ms |
+| Inference cost | ₹0 |
+
+Cases 5 and 6 had no exact local match. Two separate checks passed outside the 40. A signed-in owner confirmed the ₹2,058 order twice. The R023 order retained the original destination despite hostile catalogue text. The earlier replay capture recorded 230.15 ms per case. These measurements establish local workflow behavior only.
 
 **Private evaluation remains open.** The development runner refuses `--model` and `--sealed` before database access. Sealed collection and resume support are pending. The `eval:blind` and `eval:compare` commands require eligible private inputs. Tests use synthetic pairs. No paid calls, private runs, calibrated review or model improvement are reported.
 
