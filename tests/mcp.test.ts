@@ -186,3 +186,30 @@ test("same-owner signed approval unlocks bearer checkout", async () => {
     2058,
   );
 });
+
+test("selection fields are optional and enforce the observed price through the SDK", async () => {
+  const call = await connect(await token());
+  const expected_selection = {
+    offer_id: crypto.randomUUID(),
+    expires_at: new Date(Date.now() + 30000).toISOString(),
+    restaurant_id: "R001",
+    restaurant_name: "Chaat Hub 1",
+    dish_id: "D0001",
+    dish_name: "Mysore Masala Dosa",
+    quantity: 1,
+    unit_price: 342,
+    basket_total: 342,
+    lines: [{ dish_id: "D0001", quantity: 1, unit_price: 342 }],
+    basket_minutes: 37,
+    location_basis: "city_reference",
+  };
+  await call(
+    "add_to_cart",
+    { dish_id: "D0001", expected_cart: null, expected_selection },
+    "QUOTE_CHANGED",
+  );
+  expect((await call("view_cart")).cart).toBeNull();
+  expect((await call("add_to_cart", { dish_id: "D0001" })).cart.total).toBe(
+    343,
+  );
+});

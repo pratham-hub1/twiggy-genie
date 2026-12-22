@@ -9,6 +9,16 @@ import { delivery } from "../catalogue/eta.js";
 import { allergens, diet, fail, label } from "../values.js";
 import { active, type Draft } from "./draft.js";
 import { evaluateCart, loadKitchen } from "./policy.js";
+import {
+  expectedSelection,
+  checkSelection,
+  guardedLimits,
+} from "./selection.js";
+import { acquireOperation, settleOperation } from "./operations.js";
+const guardedFields = {
+  expected_selection: expectedSelection.optional(),
+  operation_id: z.uuid().optional(),
+};
 export const version = z.strictObject({
   cart_id: label,
   revision: z.int().nonnegative(),
@@ -17,6 +27,7 @@ const quantity = z.int().min(1).max(100),
   line_id = label,
   dish_id = label;
 export const add = z.strictObject({
+  ...guardedFields,
   dish_id,
   quantity: quantity.default(1),
   expected_cart: version.nullable().optional(),
@@ -35,6 +46,7 @@ const patch = z
   })
   .refine((x) => Object.keys(x).length > 0);
 export const update = z.strictObject({
+  ...guardedFields,
   cart_id: label,
   expected_revision: z.int().nonnegative(),
   change: z.discriminatedUnion("kind", [
@@ -83,8 +95,11 @@ export async function addToCart(
   const cmd = add.parse(input),
     key = cmd.request_id,
     expected = cmd.expected_cart;
+  if ((cmd.expected_selection || cmd.operation_id) && expected === undefined)
+    fail("INVALID_ARGUMENT");
   return db.transaction(async (tx) => {
     const p = await lockProfile(tx, owner),
+      binding = await acquireOperation(tx, owner, "add_to_cart", cmd),
       old = await active(tx, owner);
     if (key) {
       const [receipt] = (
@@ -93,7 +108,7 @@ export async function addToCart(
         )
       ).rows;
       if (receipt) {
-        if (!isDeepStrictEqual(receipt.command, cmd))
+        if (cmd.operation_id || !isDeepStrictEqual(receipt.command, cmd))
           fail("REQUEST_ID_CONFLICT");
         if (!old || old.id !== receipt.draft) fail("STALE_CART");
         return evaluateCart(old, p, await loadKitchen(tx, old), await clock(tx))
@@ -108,6 +123,7 @@ export async function addToCart(
     )
       fail("STALE_CART");
     if (old && cmd.initial_constraints) fail("CONSTRAINTS_ALREADY_SET");
+    const before = old ? { id: old.id, revision: old.revision } : null;
     const d: Draft = old ?? {
       id: randomUUID(),
       owner,
@@ -115,19 +131,41 @@ export async function addToCart(
       lines: [],
       limits: cmd.initial_constraints ?? {},
     };
+    d.limits = guardedLimits(d.limits, cmd.expected_selection);
     append(d, cmd.dish_id, cmd.quantity);
     d.revision++;
-    const cart = evaluateCart(
-      d,
-      p,
-      await loadKitchen(tx, d),
-      await clock(tx),
-    ).requireEligible();
+    const kitchen = await loadKitchen(tx, d),
+      now = await clock(tx);
+    const cart = evaluateCart(d, p, kitchen, now).requireEligible();
+    checkSelection(
+      cmd.expected_selection,
+      binding,
+      kitchen,
+      cart,
+      now,
+      cmd.dish_id,
+      cmd.quantity,
+    );
     await save(tx, d);
-    if (key)
+    await settleOperation(
+      tx,
+      owner,
+      cmd.operation_id,
+      before,
+      cart,
+      "add",
+      now,
+      d.lines.find((l) => l.dish_id === cmd.dish_id),
+    );
+    if (key) {
+      const expires =
+        cmd.operation_id || cmd.expected_selection
+          ? sql`to_timestamp(${now + 86400000}::double precision / 1000)`
+          : sql`clock_timestamp()+interval '24 hours'`;
       await tx.execute(
-        sql`insert into receipts values(${owner},${key},${JSON.stringify(cmd)},${d.id},clock_timestamp()+interval '24 hours') on conflict(owner,key) do update set draft=excluded.draft,command=excluded.command,expires=excluded.expires`,
+        sql`insert into receipts values(${owner},${key},${JSON.stringify(cmd.operation_id ? { operation_id: cmd.operation_id } : cmd)},${d.id},${expires}) on conflict(owner,key) do update set draft=excluded.draft,command=excluded.command,expires=excluded.expires`,
       );
+    }
     return cart;
   });
 }
@@ -135,20 +173,40 @@ export async function updateCart(
   { owner }: Principal,
   input: z.input<typeof update>,
 ) {
-  const { change: c, cart_id, expected_revision } = update.parse(input);
+  const cmd = update.parse(input);
+  const { change: c, cart_id, expected_revision } = cmd;
+  if (
+    cmd.expected_selection &&
+    c.kind !== "swap_item" &&
+    c.kind !== "switch_restaurant"
+  )
+    fail("INVALID_ARGUMENT");
   return db.transaction(async (tx) => {
     const p = await lockProfile(tx, owner),
+      binding = await acquireOperation(tx, owner, "update_cart", cmd),
       d = await active(tx, owner);
     if (!d || cart_id !== d.id) fail("CART_NOT_FOUND");
     if (expected_revision !== d.revision) fail("STALE_CART");
+    const versionBefore = { id: d.id, revision: d.revision };
     if (c.kind === "clear_cart") {
+      const at = await clock(tx);
       await tx.execute(
         sql`update drafts set active=false,revision=revision+1 where id=${d.id}`,
+      );
+      await settleOperation(
+        tx,
+        owner,
+        cmd.operation_id,
+        versionBefore,
+        null,
+        c.kind,
+        at,
       );
       return null;
     }
     const k = await loadKitchen(tx, d, "dish_id" in c ? c.dish_id : undefined);
     const before = structuredClone(d);
+    d.limits = guardedLimits(d.limits, cmd.expected_selection);
     let check = false;
     if (c.kind === "set_constraints") {
       const merged = { ...d.limits, ...c.constraints };
@@ -201,9 +259,36 @@ export async function updateCart(
     }
     const changed = !isDeepStrictEqual(before, d);
     if (changed) d.revision++;
-    const result = evaluateCart(d, p, k, await clock(tx));
+    const now = await clock(tx);
+    const result = evaluateCart(d, p, k, now);
     if (check) result.requireEligible();
+    const oldLine =
+      "line_id" in c
+        ? before.lines.find((l) => l.line_id === c.line_id)
+        : undefined;
+    if ("dish_id" in c)
+      checkSelection(
+        cmd.expected_selection,
+        binding,
+        k,
+        result.cart,
+        now,
+        c.dish_id,
+        c.quantity ?? oldLine!.quantity,
+        oldLine?.dish_id,
+      );
     if (changed) await save(tx, d);
+    const target = "dish_id" in c ? c.dish_id : oldLine?.dish_id;
+    await settleOperation(
+      tx,
+      owner,
+      cmd.operation_id,
+      versionBefore,
+      result.cart,
+      c.kind,
+      now,
+      d.lines.find((l) => l.dish_id === target),
+    );
     return result.cart;
   });
 }
