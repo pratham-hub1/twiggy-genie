@@ -20,7 +20,7 @@ The behavior in this section is locked. The [MCP contract](mcp-contract.md) defi
 2. Evaluate the proposed cart before writing it. Use the replacement's catalogue data and resulting quantities. Additions and swaps must satisfy diet, allergens, and the active spending cap. The profile default budget guides recommendations. Removals and quantity decreases that lower the total can repair an already over-cap cart in stages. Placement stays blocked until eligible.
 3. Commit the edit and its new cart version together. A swap failure preserves the original dish, quantity, and cart version. An unchanged quantity leaves the version as it was.
 4. An order preview is valid only for the cart version it was issued for. If a cart edit commits before checkout, a placement attempt using the old version must fail and Genie must show a fresh preview. Checkout must check the preview's version atomically with order creation.
-5. If the revised total is above ₹2,000, the next checkout requires the standard confirmation and the additional acknowledgement. See the [checkout contract](checkout.md) for the open acknowledgement design.
+5. If the revised total is above ₹2,000, the next checkout requires standard confirmation and additional acknowledgement. The [checkout contract](checkout.md) defines the Genie and external approval paths. Successful high-value checkout by a fresh evaluator identity remains unverified.
 
 ### Invariants
 
@@ -76,7 +76,7 @@ Use Commerce-level tests to assert state, version changes, and atomicity. Use au
 | Direct add or swap of a dish disallowed by the user's profile | Reject at the Commerce boundary. Cover `veg` vs. egg and non-veg, Jain eligibility, and `eggetarian` vs. non-veg. |
 | Allergy trap via a named dish, a replacement, or an already populated cart | Validate declared allergen overlap. An unsafe edit leaves the cart intact. A cart that became unsafe after a profile change cannot check out. |
 | Declared restriction uses an unknown or ambiguous allergen name | Keep the declaration. Do not infer safety from an empty match to the seven seed codes. Return `ALLERGEN_UNVERIFIED` or ask for the supported restriction that was intended. |
-| Chat adds a dietary constraint or says to ignore a profile restriction | Cover a transient request restriction and a conflicting request. Existing profile protections remain in force. The way a request constraint becomes part of the order is still open. |
+| Chat adds a dietary constraint or says to ignore a profile restriction | Check a search-only filter and an order restriction separately. Profile protections always apply. Supply order restrictions through `initial_constraints` on first add or an explicit `set_constraints` on the active draft. See the [planned switch handling](superpowers/specs/2026-12-21-genie-investigation-design.md#switching-and-changed-offers) for candidate-only limits. |
 | Unit price fits but quantity or a swap pushes the total over the cap | Check the resulting total against any explicit cap. Exercise exact boundaries, including how the contract interprets “under ₹300.” A profile default by itself guides recommendations. |
 | Explicit cap or delivery limit is omitted from a follow-up call | Retain the active cart's limit and enforce it. End the limit's scope only when the user revises it, the cart is cleared, or the order is placed. |
 | User lowers the cap below a populated cart's total | Save the new cap without removing items. Invalidate the old preview and block checkout. Genie asks which item to remove or swap. |
@@ -85,7 +85,7 @@ Use Commerce-level tests to assert state, version changes, and atomicity. Use au
 
 ## Checkout and confirmation
 
-The [checkout contract](checkout.md) distinguishes mandatory invariants from the unsettled approval protocol.
+The [checkout contract](checkout.md) defines the approval protocol. The [verification matrix](correctness-plan.md#verification-matrix) distinguishes observed baseline behavior from outstanding live and evaluator checks.
 
 | Scenario | Expected outcome to verify |
 | --- | --- |

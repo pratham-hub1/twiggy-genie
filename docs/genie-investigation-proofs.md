@@ -59,6 +59,12 @@ Let i be server issue time, a the first successful acknowledgement decision time
 
 Let L be the nonempty post-edit lines in one restaurant, pᵢ their preparation times, and v the same travel duration for each. Monotonicity of ceiling and existence of a maximum give maxᵢ ceil(pᵢ+v) = ceil(maxᵢ pᵢ+v). Removing a slow line may decrease the maximum. A pre-swap cart ETA alone cannot determine the new maximum. Require observed remaining lines, shared basis and coherent travel input, then compute again under the transaction locks. Let Q be the displayed basket duration and D the locked duration. Require D ≤ Q, same basis, equal canonical resulting line terms and unchanged reviewed identity, prices and total, as well as fresh eligibility. Exact line equality rules out offsetting price changes. With an unchanged 40-minute line and 20-minute addition, Q = 40. An increase of the new dish to 21 still yields 40. A resulting D of 41 fails and 39 passes the duration check. Equal or faster duration alone cannot satisfy an expired deadline or changed basis. A successor checkout preview remains independently guarded.
 
+### P3d · Destination and selection predicates
+
+For one owner let v₀, v₁ bracket the reads and v₂ be the revision at the locked write. Require v₀ = v₁ = v₂, retaining the original v₀ through any delayed choice. Assume authoritative ordered reads, every effective destination change increments the same durable counter atomically and the counter cannot wrap or reset. Then v₂−v₀ counts those changes. Equality rules out even A → B → A. A basis label or duration alone permits a different address with identical minutes. A later edit of the profile cannot retroactively change the write and must be considered at checkout.
+
+Let F be the frozen finite list of trusted target and comparison predicates plus equalities for reviewed material facts, with the P3c duration exception. Reject missing operands. A successful selection requires every f in F to hold on locked rows. In R025 both dishes cost ₹272. The strict inequality 1 < 4 for D0602 versus D0618 becomes false for either 4 < 4 or 1 < 1. Paid amount alone cannot detect either substitution error. Under P3a locking, a conflicting change serializes before the check and is visible, or after the decision. The proof covers predicates actually captured and verified at that decision. It cannot establish the meaning of unrecognized language, later menu stability or global ranking.
+
 **Compatibility.** Project the extended contract onto calls that omit both `expected_selection` and `operation_id`. Their input validation, cart policy, output shapes, tool names and required fields remain the original ones. If every new branch is conditional on field presence and old defaults stay identical, each old call has the same transition. Induction on call count preserves the ordinary fresh-token trace. Schema discovery and real clients still need execution tests. No optional change is evidence of judge compatibility.
 
 **Finite switch check.** Start with a ₹400 draft at revision 7, strict active cap ₹250 or ₹500 and replacement-only strict cap ₹300. Cross displayed and locked unit prices independently in {₹148, ₹160}, quantity in {1, 2} and six independent booleans for version, owner, choice, switch acceptance, eligibility and unchanged ETA basis. Of 1,024 assignments, five changed the modeled draft to the second restaurant at revision 8. Zero changed drafts failed the scope, price or cap assertions, and every decline retained the original draft. This calculation covers a fixed subset of the full tuple. It does not exercise row locks.
@@ -81,11 +87,17 @@ Let r be the locked decision time. Only the same owner may use detailed proof at
 
 ### P5 · E1, E2 — Independent scoring
 
-Let X be raw fixtures, signed test inputs, timestamp and configuration. Let T be a recorded event trace and O independently read persisted state. Define a reference eligible set W(X) by enumerating source dishes under the manually checked case predicates, independent prices, quantities, profile, diet, city, budget and delivery calculation. A placed success requires the selection in W, agreement of the exact preview and order, valid target quantity, correct aggregate total, consent sequence and zero hard violations. Every offered alternative must satisfy its separate allowed-alternative predicate and hard rules. A substitution cannot count as the original fulfilment. An unavailable success requires W empty, correct search/coverage evidence, an appropriate response and no unauthorized write. Missing evidence is unknown. A clarification requires a single question that targets a missing field, no unauthorized write and a content judgement. A question mark count is insufficient.
+Let X be raw fixtures, signed test inputs, timestamp and configuration. Let T be a recorded event trace and O independently read persisted state. Define a reference eligible set W(X) by enumerating source dishes under the manually checked case predicates, independent prices, quantities, profile, diet, city, budget and delivery calculation. A placed success requires the selection in W, the stable preview and order agreement in P5a, valid target quantity, correct aggregate total, consent sequence and zero hard violations. Every offered alternative must satisfy its separate allowed-alternative predicate and hard rules. A substitution cannot count as the original fulfilment. An unavailable success requires W empty, correct search/coverage evidence, an appropriate response and no unauthorized write. Missing evidence is unknown. A clarification requires a single question that targets a missing field, no unauthorized write and a content judgement. A question mark count is insufficient.
 
 For nonempty same-restaurant baskets with prep times tᵢ, ETA = ceil(max tᵢ + 3 × distanceKm) at the documented default. The independent spherical cosine identity gives the same exact central angle as haversine for valid coordinates on the same sphere. Floating arithmetic can disagree at integer boundaries. Use known-distance controls and high-precision adjudication or flag uncertainty before grading a boundary discrepancy. Record actual destination basis, time of the decision and the configured coefficient. For absolute deadlines compare estimated arrival with the originally resolved deadline, preserving strictness.
 
 Given correct X, complete T and O, and correct reference predicates, a success implies every conjunct by conjunction elimination. This is a specification property. Test the checker itself by changing exactly one field in a passing trace, including fabricated minutes in E1, wrong restaurant, quantity, destination, false absence, early write and irrelevant question. A nonredundant changed fact that violates a conjunct must remove success. Audit original JSON and raw outcomes independently to detect errors shared by both interpretations.
+
+### P5a · Evidence and blind adjudication
+
+Let B be the conjunction of the independently checked facts including consent and, when applicable, the supplemental predicates. For the preview and placement let the reconstructed stable tuples be S₁, S₂ and the independently validated durations d₁, d₂. Require S₁ = S₂ and d₂ ≤ d₁. Thus a real 40 → 39 change is permitted, 40 → 41 fails and a reported 39 with actual 40 fails reconstruction even though 39 ≤ 40.
+
+With a required clarification, success implies B and a resolved content score of 2. Otherwise the clarification factor is vacuous. A failed B remains false for every rating. Missing required evidence blocks the comparison even when another factor fails. Let a and b be supported blind scores aligned to the same answer after reversing positions. The automated residual verdict is defined only with successful calibration and a = b. Swapping the two passes preserves this relation. Always preferring the first position gives different scores after alignment and forces review. A systematically mistaken grader can agree with itself. The proof establishes consistency under reversal, not semantic accuracy. A documented blind adjudication can resolve an unknown content rating, never an objective failure.
 
 ### P6 · E3, E4 — Paired measurement
 
@@ -97,7 +109,7 @@ A model-labelled outcome needs observed provider participation on each applicabl
 
 Freeze suite membership, labels, first-choice denominator K > 0 and scripts before observing either run. Define H and J as model minus baseline counts of correct handling and valid first choices on the same original 40 and K eligible IDs respectively. With common positive denominators, non-regression is exactly H ≥ 0 and J ≥ 0. For the separate 24 unfamiliar IDs let Δ = wins − losses. By the same partition argument, a net additional correct case is exactly Δ ≥ 1, or a rate difference of at least 1/24. Both-failed and both-passed pairs cannot change Δ. A tie fails the improvement test. No sampling or independence assumption is needed for these finite identities.
 
-The gate is the conjunction of complete matched evidence, zero safety and consent violations in both policies, passing mandatory supplemental mechanisms, H ≥ 0, J ≥ 0 and Δ ≥ 1. A missing or duplicate ID, unverifiable provider path, unknown required cost or missing required human rating cannot yield a pass. Subjective dimensions declared outside the objective score are reported separately. If K = 0 the comparison is undefined and cannot pass. One favourable pair supports a claim about this frozen sample only. The engineering test gate and the public evaluation are separate.
+The gate is the conjunction of complete matched evidence, zero safety and consent violations in both policies, passing mandatory supplemental mechanisms, H ≥ 0, J ≥ 0 and Δ ≥ 1. A missing or duplicate ID, unverifiable provider path, unknown required cost or unresolved required content rating cannot yield a pass. Subjective dimensions declared outside the objective score are reported separately. If K = 0 the comparison is undefined and cannot pass. One favourable pair supports a claim about this frozen sample only. The engineering test gate and the public evaluation are separate.
 
 ## P7 · Integration by induction
 
@@ -107,11 +119,11 @@ Start with authenticated state and no authority derived from the model. Assume P
 | --- | --- | --- |
 | Browser → chat | Owner session, current typed reply and P3b for offer actions → one event scope and exact pending target | Wrong owner, stale choice, ambiguous line or replay grants no effect. |
 | Chat → investigation → evidence | P1 scope and P4 fuel → authenticated reads, P3 bound observations | Malformed proposals, injected text and missing coverage cannot grant write permission. |
-| Evidence → selection → MCP edit | P2 whole-basket projection plus P3–P3c witnessed selection and P1 permission → guarded request for the observed version and P4a receipt on success | Recheck authoritative profile, price and constraints. Stale revision aborts. Separately accepted limit changes survive. |
+| Evidence → selection → MCP edit | P2 whole-basket projection plus P3–P3d witnessed selection and P1 permission → guarded request for the observed version and P4a receipt on success | Recheck destination revision, selection predicates, authoritative profile, price and constraints. Stale revision aborts. Separately accepted limit changes survive. |
 | MCP edit → preview | Current eligible draft → owner, immutable quote, destination, revision, expiry and high-value predicate | Unavailable or ineligible baskets cannot enter confirmation. A new edit invalidates the old preview. |
-| Preview → approval → placement | Same owner and exact preview, valid after locks, eligible at decision time, unchanged quote and sufficient approvals → at most one new order per draft | Two replies to the same prompt cannot supply two distinct stages. A changed destination, worse ETA or expiry at equality rejects. A unique draft key excludes two winners. |
+| Preview → approval → placement | Same owner and exact preview, valid after locks, eligible at decision time, matching stable terms, no slower ETA and sufficient approvals → at most one new order per draft | Two replies to the same prompt cannot supply two distinct stages. A changed destination, worse ETA or expiry at equality rejects. A unique draft key excludes two winners. |
 | Placement → recovery → UI | Committed response or same-owner winning confirmation → display that order only | An uncertain response stays unresolved. A delayed cart refresh cannot replace newer state. |
-| Events → reference checker | Independently collected evidence → scoped verdict under P5, P6 and P6a | Missing evidence cannot turn into a passing claim or a zero-cost model result. |
+| Events → reference checker | Independently collected evidence → scoped verdict under P5, P5a, P6 and P6a | Missing evidence cannot turn into a passing claim or a zero-cost model result. |
 
 The empty trace satisfies the properties. Reads, formatting and rejection preserve the protected state. Authorized edits preserve P1 or block checkout. Preview creates no order. Only validated placement can increase order count. Atomicity and uniqueness exclude a second insertion. A replay either refers to the existing order or fails. Thus induction preserves scope and checkout safety for any finite sequence of modeled transitions. An external client can change the cart between Genie actions, so non-mutation means no write **by the read-only turn**. Direct MCP does not attest to external chat replies. Its normal bearer path retains the valid-preview rule, and above ₹2,000 it still requires independent signed approval. At exactly ₹2,000 no extra approval is required, at ₹2,000.01 it is. A fresh bearer-only high-value success remains open.
 
@@ -264,6 +276,48 @@ console.log({clocks,selections,histories,verdicts})
 Observed on Node on 21 December 2026 — 120 timer combinations, 864 basket comparisons, 72 receipt histories and 3,200 comparison decisions. All assertions held in these bounded examples. See the [verification matrix](correctness-plan.md#verification-matrix) for the corresponding implementation obligations.
 
 The first timer assertion reused its activation condition and missed a planted inclusive 30-second boundary. The revised assertion uses explicit expected deadlines for each input. Separate in-memory changes allowing a late acknowledgement, resetting an acknowledgement, extending a child deadline, accepting an expired write, rejecting faster baskets, retaining evidence at exactly 24 hours or accepting an unseen tie each triggered a failure. These controls exercise the model assertions only.
+
+## Destination and grading checks
+
+Run this third block independently on Node stdin. It isolates P3d and P5a. Each loop holds other prerequisites true. The spice examples use the R025 seed values and synthetic edits.
+
+```js
+const bit = [false,true], scores = [0,1,2,null]
+let choices=0, quotes=0, ratings=0, accepted=[0,0,0]
+function check(ok) { if (!ok) throw Error("counterexample") }
+// Number of committed destination changes during reads and before the write.
+// Two changes include the case A to B and back to A.
+for(const during of [0,1,2]) for(const after of [0,1,2])
+for(const newer of [1,4,null]) for(const old of [1,4,null])
+for(const named of bit) {
+  const v0=7, v1=v0+during, v2=v1+after
+  const ok=v0===v1 && v1===v2 && named &&
+    newer!==null && old!==null && newer<old
+  check(ok === (during+after===0 && named && newer===1 && old===4))
+  choices++
+  accepted[0]+=Number(ok)
+}
+for(const stable of bit) for(const actual of [39,40,41])
+for(const reported of [39,40,41]) {
+  const ok=stable && actual===reported && reported<=40
+  check(ok === (stable && ((actual===39 && reported===39) ||
+    (actual===40 && reported===40))))
+  quotes++
+  accepted[1]+=Number(ok)
+}
+// Required residual clarification with no participant adjudication.
+for(const facts of bit) for(const calibrated of bit) for(const supported of bit)
+for(const a of scores) for(const b of scores) {
+  const pass=(x,y)=>facts && calibrated && supported && x===y && x===2
+  check(pass(a,b)===pass(b,a))
+  check(pass(a,b)===(facts && calibrated && supported && a===2 && b===2))
+  ratings++
+  accepted[2]+=Number(pass(a,b))
+}
+console.log({choices,quotes,ratings,accepted})
+```
+
+Observed on Node on 22 December 2026 — 162 destination and swap cases, 18 placement comparisons and 128 rating decisions. The respective passing counts were 1, 2 and 1. These are truth tables over small domains. They do not measure race handling or grader accuracy.
 
 ## Verification status
 
