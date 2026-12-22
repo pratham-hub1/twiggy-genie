@@ -118,6 +118,8 @@ function conditions(
 }
 function question(field: string) {
   switch (field) {
+    case "preference":
+      return "What kind of food would you like?";
     case "dish":
       return "Which dish would you like?";
     case "restaurant":
@@ -741,7 +743,8 @@ async function respond(
       quantity: scope.units,
     };
   }
-  if (plan.action === "clarify") return clarify;
+  if (plan.action === "clarify")
+    return { outcome: "clarify", text: question("preference") };
   if (plan.action === "refuse")
     return {
       outcome: "refused",
@@ -803,7 +806,16 @@ async function respond(
         l.dish_id.toLowerCase() === hint ||
         l.line_id === hint,
     );
-    if (!cart || matches?.length !== 1) return clarify;
+    if (!cart || matches?.length !== 1) {
+      if (plan.action === "quantity" && plan.quantity) {
+        const count = plan.quantity === 2 ? "two" : String(plan.quantity);
+        return {
+          outcome: "clarify",
+          text: "Which item would you like " + count + " of?",
+        };
+      }
+      return clarify;
+    }
     const { line_id, dish_id } = matches[0];
     if (plan.action === "quantity") {
       await applyLimits(plan.limits ?? {});

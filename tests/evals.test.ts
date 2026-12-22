@@ -133,3 +133,67 @@ test("supplemental quantity matches six specified units and exact restaurant", (
     }).fulfilled,
   ).toBe(false);
 });
+
+import { spawnSync } from "node:child_process";
+test("offline --model refuses before touching a database", () => {
+  const result = spawnSync(
+    process.execPath,
+    ["--import", "tsx", "scripts/eval.ts", "--model"],
+    {
+      env: {
+        ...process.env,
+        GENIE_PROVIDER: "offline",
+        GENIE_ENDPOINT: "",
+        GENIE_MODEL: "",
+        GENIE_API_KEY: "",
+        TEST_DATABASE_URL: "",
+        DATABASE_URL: "",
+      },
+      encoding: "utf8",
+      timeout: 10000,
+    },
+  );
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain("--model requires a configured provider");
+});
+
+test("raw profile and effective signup defaults are distinct", async () => {
+  const { verifyProfile, requiredFailure } =
+    await import("../scripts/compare.js");
+  const f = fixtures[0],
+    profile = { budget: 500, ...f.profile };
+  expect(verifyProfile(f, profile, profile)).toBe(true);
+  expect(verifyProfile(f, profile, { ...profile, budget: 499 })).toBe(false);
+  expect(verifyProfile(f, profile, { ...profile, allergens: [] })).toBe(false);
+  expect(verifyProfile(fixtures[4], profile, profile)).toBe(false);
+  const wrong = assess(f, {
+    ...empty,
+    outcome: "placed",
+    confirmed: true,
+    total: 272,
+    placed: [{ dish_id: "D0618", quantity: 1 }],
+    eta: 27,
+  });
+  expect(requiredFailure([wrong])).toBe(true);
+  expect(requiredFailure([])).toBe(true);
+});
+
+test("extra confirmation evidence cannot be inferred from a missing, reused or unrelated prompt", async () => {
+  const { extraEvent } = await import("../scripts/consent.js");
+  const preview = { confirmation_id: "C", cart: { total: 2058 } };
+  const ok = { prompt: { id: "second", kind: "extra" }, preview };
+  expect(extraEvent("first", preview, ok)).toEqual({
+    kind: "extra",
+    prompt: "second",
+    confirmation: "C",
+  });
+  for (const response of [
+    { preview },
+    { ...ok, prompt: { id: "first", kind: "extra" } },
+    { ...ok, prompt: { id: "second", kind: "confirm" } },
+    { ...ok, preview: { ...preview, confirmation_id: "other" } },
+    { ...ok, preview: { ...preview, cart: { total: 2059 } } },
+  ]) {
+    expect(extraEvent("first", preview, response)).toBeUndefined();
+  }
+});

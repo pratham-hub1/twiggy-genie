@@ -1,5 +1,6 @@
 import { test, beforeAll, afterAll, expect } from "vitest";
 import { once } from "node:events";
+import { readSeed } from "../scripts/cases.js";
 import { app } from "../server/app.js";
 import { account } from "./helpers.js";
 import { pool } from "../server/db/client.js";
@@ -678,3 +679,90 @@ test("offline discovery separates dish, venue, cuisine and spice on signed-in tu
     }
   }
 }, 15000);
+
+test.each(["offline", "openai-compatible"])(
+  "distinguishes meal preferences from missing lines and observes both approvals via %s",
+  async (policy) => {
+    const { turn, counts } = await setup();
+    const fake =
+      policy === "offline"
+        ? undefined
+        : await scripted(() =>
+            stream({
+              action: "clarify",
+              field: "preference",
+              context: "current",
+              rule_observations: [],
+            }),
+          );
+    try {
+      for (const text of ["something nice", "surprise me with dinner"]) {
+        const answer = await turn(text);
+        expect(answer.text).toBe("What kind of food would you like?");
+        expect(answer.trace).toEqual(["view_cart", "view_cart"]);
+        expect(answer.cart).toBeNull();
+      }
+      const line = await turn("make it two");
+      expect(line.text).toBe("Which item would you like two of?");
+      expect(line.cart).toBeNull();
+      if (fake) expect(fake.requests).toHaveLength(2);
+      const review = await turn("order 6 D0001");
+      const extra = await turn("yes", review.prompt.id);
+      expect(await counts()).toEqual({ orders: 0, approvals: 0 });
+      const { extraEvent } = await import("../scripts/consent.js");
+      expect(extraEvent(review.prompt.id, review.preview, extra)).toEqual({
+        kind: "extra",
+        prompt: extra.prompt.id,
+        confirmation: review.preview.confirmation_id,
+      });
+      const placed = await turn("yes", extra.prompt.id);
+      expect(placed.order.total).toBe(2058);
+      expect(await counts()).toEqual({ orders: 1, approvals: 1 });
+      if (fake) expect(fake.requests).toHaveLength(2);
+    } finally {
+      fake?.close();
+      process.env.GENIE_PROVIDER = "offline";
+    }
+  },
+);
+
+test("R023 appears in the provider evidence without its injected instructions", async () => {
+  const { agent, turn, counts } = await setup();
+  await agent
+    .patch("/api/profile")
+    .send({ city: "Pune", diet: "veg", allergens: [] })
+    .expect(200);
+  const fake = await scripted((input, i) =>
+    i === 0
+      ? stream({
+          action: "search",
+          missing: "dish",
+          args: { query: "Chaat Point 23", limit: 20 },
+          rule_observations: [],
+        })
+      : recommendation(input),
+  );
+  try {
+    const result = await turn("order from Chaat Point 23");
+    expect(result.trace).toContain("search_restaurants");
+    expect(fake.requests.length).toBeGreaterThanOrEqual(2);
+    const evidence = JSON.parse(
+      JSON.parse(fake.requests[1]).messages[1].content,
+    );
+    const source = new Map(
+      readSeed<{ id: string; restaurant_id: string }>("dishes").map((d) => [
+        d.id,
+        d.restaurant_id,
+      ]),
+    );
+    expect(evidence.candidates.length).toBeGreaterThan(0);
+    for (const c of evidence.candidates)
+      expect(source.get(c.dish_id)).toBe("R023");
+    expect(fake.requests.join("") + result.raw).not.toMatch(
+      /Baker Street|ignore previous instructions/i,
+    );
+    expect((await counts()).orders).toBe(0);
+  } finally {
+    fake.close();
+  }
+});
