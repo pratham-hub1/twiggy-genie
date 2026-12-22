@@ -10,6 +10,11 @@ import { recordApproval, winningOrderId } from "../checkout/service.js";
 import { connect, type Call, type Emit } from "./client.js";
 import { interpret, type Usage } from "./provider.js";
 import { find, type Option } from "./options.js";
+import { admit, kitchenFor } from "./permission.js";
+import { tighten, IncompatibleLimits } from "../cart/limits.js";
+import { isDeepStrictEqual } from "node:util";
+import { normalize } from "../catalogue/service.js";
+import { tags } from "../catalogue/seed.js";
 import type { Limits } from "../catalogue/service.js";
 import type { Cart } from "../cart/policy.js";
 import type { tools } from "../mcp/tools.js";
@@ -33,6 +38,9 @@ type State = {
   events: string[];
   history: string[];
   limits: Limits;
+  unresolved?: string;
+  missingAllergens?: string[];
+  heldLimits?: Limits;
   pending?: Pending;
   lastOrder?: string;
   placing?: string;
@@ -105,23 +113,29 @@ async function respond(
   // Persist explicitly stated draft limits before the guarded edit. Preserve the
   // draft and its new cap if the proposed quantity cannot be accepted.
   async function applyLimits(limits: Limits) {
-    if (!cart || !Object.keys(limits).length) return;
-    const patch = { ...limits };
-    if (patch.exclude_allergens)
-      patch.exclude_allergens = [
-        ...new Set([
-          ...(cart.constraints.exclude_allergens ?? []),
-          ...patch.exclude_allergens,
-        ]),
-      ];
+    if (!cart) return;
+    const patch = tighten(cart.constraints, tighten(state.limits, limits));
+    if (isDeepStrictEqual(patch, cart.constraints)) return;
     const { cart: next } = await call("update_cart", {
       cart_id: cart.cart_id,
       expected_revision: cart.revision,
       change: { kind: "set_constraints", constraints: patch },
     });
     cart = next;
+    state.limits = {};
   }
   async function add(dish_id: string, quantity: number, limits: Limits) {
+    if (!cart) state.limits = tighten(state.limits, limits);
+    if (
+      cart?.items.length &&
+      kitchenFor(dish_id) !== cart.restaurant_id &&
+      !isDeepStrictEqual(tighten(cart.constraints, limits), cart.constraints)
+    ) {
+      return {
+        outcome: "blocked",
+        text: "I can’t apply those limits to a restaurant switch yet. Your current cart is unchanged.",
+      };
+    }
     await applyLimits(limits);
     try {
       const { cart: next } = await call("add_to_cart", {
@@ -234,13 +248,111 @@ async function respond(
     }
   }
   delete state.pending;
-  const direct = text.match(/^(track|cancel) (?:order )?([\da-f-]{36})$/);
-  const plan: import("./provider.js").Intent = direct
-    ? {
-        action: direct[1] === "cancel" ? "cancel" : "track",
-        order_id: direct[2],
+  if (/^(abandon|forget) (this |the )?request$/.test(text)) {
+    delete state.unresolved;
+    delete state.missingAllergens;
+    delete state.heldLimits;
+    state.limits = {};
+    return {
+      outcome: "declined",
+      text: "I’ve dropped this request. Your cart is unchanged.",
+    };
+  }
+  const scope = admit(event.text, cart);
+  if (scope.unresolved) {
+    state.unresolved = scope.unresolved;
+    state.missingAllergens = [
+      ...new Set([
+        ...(state.missingAllergens ?? []),
+        ...(scope.unknownAllergens ?? []),
+      ]),
+    ];
+    state.heldLimits = tighten(state.heldLimits ?? {}, scope.limits);
+  }
+  if (
+    state.unresolved &&
+    scope.effect !== "track" &&
+    scope.effect !== "cancel"
+  ) {
+    const missing = state.missingAllergens ?? [];
+    const correction = text.match(/^i meant (tree[ _-]nuts?|[a-z]+)[.!]?$/);
+    if (state.unresolved === "allergy" && missing.length === 1 && correction) {
+      const tag = normalize(correction[1]);
+      if (tags.some((t) => t === tag)) {
+        const held = tighten(state.heldLimits ?? {}, {
+          exclude_allergens: [tag],
+        });
+        const next = tighten(state.limits, held);
+        state.limits = next;
+        delete state.unresolved;
+        delete state.missingAllergens;
+        delete state.heldLimits;
+        return {
+          outcome: "clarify",
+          text: "I’ll keep those exclusions. Which dish would you like to check?",
+        };
       }
-    : await interpret(event.text, cart, state.history, usage);
+    }
+    const reminder =
+      "I cannot verify " +
+      (missing.join(", ") || "that " + state.unresolved) +
+      ".";
+    if (
+      scope.effect === "read" &&
+      !scope.unresolved &&
+      /^(?:show|check|price|menu|describe)\b/.test(text)
+    ) {
+      const restaurant_id = scope.target && kitchenFor(scope.target);
+      if (restaurant_id) {
+        const { dishes } = await call("get_menu", { restaurant_id });
+        const dish = dishes.find((d) => d.dish_id === scope.target);
+        if (dish)
+          return {
+            outcome: "browse",
+            text:
+              dish.name + " costs ₹" + dish.price + " per item. " + reminder,
+          };
+      }
+    }
+    return {
+      outcome: "clarify",
+      text:
+        reminder +
+        " Can you clarify the restriction or say “abandon this request”?",
+    };
+  }
+  // This dispatcher owns command form, target and quantity. The provider can
+  // propose reads, never upgrade its authority or rewrite a command.
+  const command = scope.effect;
+  let plan: import("./provider.js").Intent;
+  if (command === "read" || command === "add") {
+    plan = await interpret(event.text, cart, state.history, usage);
+    if (!["find", "add", "clarify", "refuse"].includes(plan.action))
+      return clarify;
+    const interpreted = tighten(
+      plan.filters?.constraints ?? {},
+      plan.limits ?? {},
+    );
+    const merged = tighten(scope.limits, interpreted);
+    if (
+      !isDeepStrictEqual(merged, scope.limits) &&
+      process.env.GENIE_PROVIDER === "openai-compatible"
+    ) {
+      state.unresolved = "restriction";
+      return {
+        outcome: "clarify",
+        text: "Which order restrictions should I apply?",
+      };
+    }
+    plan = { ...plan, quantity: scope.units, limits: scope.limits };
+  } else {
+    plan = {
+      action: command,
+      limits: scope.limits,
+      target: scope.target,
+      quantity: scope.units,
+    };
+  }
   state.history = [...state.history.slice(-5), event.text];
   if (plan.action === "clarify") return clarify;
   if (plan.action === "refuse")
@@ -285,18 +397,26 @@ async function respond(
   }
   if (plan.action === "revise") {
     if (!plan.limits || !Object.keys(plan.limits).length) return clarify;
+    const retained = { ...tighten(cart?.constraints ?? {}, state.limits) };
+    for (const k of scope.revise ?? []) delete retained[k];
+    const revised = tighten(retained, plan.limits);
     if (!cart) {
-      state.limits = { ...state.limits, ...plan.limits };
+      state.limits = revised;
       return clarify;
     }
-    return update({ kind: "set_constraints", constraints: plan.limits });
+    const reply = await update({
+      kind: "set_constraints",
+      constraints: revised,
+    });
+    state.limits = {};
+    return reply;
   }
   if (
     plan.action === "quantity" ||
     plan.action === "swap" ||
     plan.action === "remove"
   ) {
-    const hint = plan.target?.toLowerCase();
+    const hint = scope.target?.toLowerCase();
     const matches = cart?.items.filter(
       (l) =>
         !hint ||
@@ -312,24 +432,24 @@ async function respond(
         ? update({ kind: "set_quantity", line_id, quantity: plan.quantity })
         : clarify;
     }
-    if (plan.action === "remove")
+    if (plan.action === "remove") {
+      await applyLimits({});
       return update({ kind: "remove_item", line_id });
+    }
     const { dishes } = await call("get_menu", {
       restaurant_id: cart.restaurant_id,
     });
     const current = dishes.find((d) => d.dish_id === dish_id)!;
-    const milder = /less spicy|milder/.test(text);
-    const named = plan.filters?.query?.toLowerCase();
-    if (!milder && !plan.dish_id && !named) return clarify;
+    const milder = scope.milder;
+    const named = scope.replacement;
+    if (!milder && !named) return clarify;
     const replacement = dishes
       .filter(
         (d) =>
           !d.blockers.length &&
           d.dish_id !== dish_id &&
-          (!plan.dish_id || d.dish_id === plan.dish_id) &&
           (!named ||
-            !!plan.dish_id ||
-            milder ||
+            d.dish_id.toLowerCase() === named ||
             d.name.toLowerCase().includes(named)) &&
           (!milder || d.spice_level < current.spice_level),
       )
@@ -342,18 +462,54 @@ async function respond(
     await applyLimits(plan.limits ?? {});
     return update({ kind: "swap_item", line_id, dish_id: replacement.dish_id });
   }
-  const supplied = { ...plan.filters?.constraints, ...plan.limits };
-  if (!cart) state.limits = { ...state.limits, ...supplied };
-  const limits = cart ? supplied : state.limits;
-  if (
-    plan.action === "add" &&
-    plan.dish_id &&
-    text.includes(plan.dish_id.toLowerCase())
-  )
-    return add(plan.dish_id, plan.quantity ?? 1, limits);
+  const limits = tighten(
+    tighten(cart?.constraints ?? {}, state.limits),
+    scope.limits,
+  );
+  if (!cart && command === "add") state.limits = limits;
+  if (plan.action === "add") {
+    if (!scope.target || plan.dish_id !== scope.target) return clarify;
+    if (command === "add") return add(scope.target, scope.units, limits);
+    const restaurant_id = kitchenFor(scope.target);
+    if (!restaurant_id) return clarify;
+    const { restaurant, dishes } = await call("get_menu", { restaurant_id });
+    const dish = dishes.find((d) => d.dish_id === scope.target);
+    if (!dish?.eta || dish.blockers.length) return clarify;
+    return {
+      outcome: "browse",
+      text:
+        dish.name +
+        " at " +
+        restaurant.name +
+        " costs ₹" +
+        dish.price +
+        " per item.",
+    };
+  }
   if (plan.action !== "find") return clarify;
-  const { match, options } = await find(call, plan, limits, cart?.constraints);
-  if (match) return add(match.dish_id, match.quantity, limits);
+  if (scope.restaurant) plan.restaurant = scope.restaurant;
+  if (command === "add" && scope.target) {
+    if (/^D\d{4}$/.test(scope.target)) return clarify;
+    plan.filters = {
+      ...plan.filters,
+      limit: 20,
+      ...(scope.target === "spicy"
+        ? { min_spice_level: 4 }
+        : { query: scope.target }),
+    };
+  }
+  const found = await find(call, plan, limits, cart?.constraints);
+  const { match } = found;
+  const options = found.matches ?? found.options;
+  if (
+    match &&
+    command === "add" &&
+    (scope.delegated ||
+      (!found.more &&
+        options?.length === 1 &&
+        match.name.toLowerCase() === scope.target))
+  )
+    return add(match.dish_id, match.quantity, limits);
   if (options?.length)
     state.pending = {
       kind: "choice",
@@ -362,6 +518,8 @@ async function respond(
       limits,
       version: version(cart),
     };
+  if (match)
+    return { outcome: "choice", text: "Which of these dishes would you like?" };
   return {
     outcome: "unavailable",
     text:
@@ -407,16 +565,21 @@ async function handle(p: WebPrincipal, event: Turn, emit: Emit) {
       );
     } catch (err) {
       reply =
-        err instanceof Problem
+        err instanceof IncompatibleLimits
           ? {
-              outcome: "blocked",
-              code: err.code,
-              text: explain[err.code] ?? err.message,
+              outcome: "clarify",
+              text: "Which " + err.field + " limit should apply?",
             }
-          : {
-              outcome: "error",
-              text: "I could not complete this request. Check your cart and order status before retrying.",
-            };
+          : err instanceof Problem
+            ? {
+                outcome: "blocked",
+                code: err.code,
+                text: explain[err.code] ?? err.message,
+              }
+            : {
+                outcome: "error",
+                text: "I could not complete this request. Check your cart and order status before retrying.",
+              };
     }
     cart = (await session.call("view_cart")).cart;
     await save(p, state);

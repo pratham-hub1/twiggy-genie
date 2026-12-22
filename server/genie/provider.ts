@@ -155,7 +155,7 @@ function offline(text: string, cart: Cart | null): Intent {
   const restaurant = s.match(/from (?!now\b)(.+?)(?:,|$)/)?.[1];
   const filters: NonNullable<Intent["filters"]> = { limit: 20 };
   const named = s.match(
-    /^(?:order|add|get me)\s+(?:\d+\s+)?(?:a |an )?(.+?)(?=\s+(?:under|below|within|from|for|without|with|no|by|up to)\b|,|$)/,
+    /^(?:order|add|get me)\s+(?:\d+\s+)?(?:a |an |any )?(.+?)(?=\s+(?:under|below|within|from|for|without|with|no|by|up to)\b|,|$)/,
   )?.[1];
   if (
     named &&

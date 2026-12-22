@@ -231,7 +231,13 @@ test("successful model stream proposes only, excludes private address and needs 
     (fake.address() as import("node:net").AddressInfo).port;
   process.env.GENIE_MODEL = "fixture";
   try {
-    const v = await turn("Kadai Paneer under 300");
+    const implicit = await turn("Kadai Paneer under 300");
+    expect(implicit.cart).toBeNull();
+    expect(implicit.trace).not.toContain("add_to_cart");
+    const ambiguous = await turn("order Kadai Paneer under 300");
+    expect(ambiguous.cart).toBeNull();
+    expect(ambiguous.options.length).toBeGreaterThan(1);
+    const v = await turn("order any Kadai Paneer under 300");
     expect(payload).not.toContain("Lake View");
     expect(v.preview.cart.total).toBeLessThan(300);
     expect((await counts()).orders).toBe(0);
@@ -309,4 +315,112 @@ test("first approval event remains invalid after bounded recent events rotate", 
   await turn("yes", second.prompt.id, id);
   expect(await counts()).toEqual({ orders: 0, approvals: 0 });
   expect((await turn("yes", second.prompt.id)).outcome).toBe("placed");
+});
+
+test.each([false, true])(
+  "read never adds (existing cart %s)",
+  async (existing) => {
+    const { turn, p } = await setup();
+    if (existing) await turn("order D0618");
+    const before = await viewCart(p);
+    for (const text of [
+      "D0618",
+      '"order D0618"',
+      "show me D0618, do not add it",
+      "show me spicy dishes under 300",
+      "do not clear my cart",
+      "compare D0618 and D0001",
+      "order D0618 if I confirm later",
+    ]) {
+      const reply = await turn(text);
+      expect.soft(reply.trace, text).not.toContain("add_to_cart");
+      expect.soft(reply.trace, text).not.toContain("update_cart");
+      const after = await viewCart(p);
+      if (!before) expect.soft(after, text).toBeNull();
+      else {
+        expect.soft(after?.items, text).toEqual(before.items);
+        expect.soft(after?.revision, text).toBe(before.revision);
+        expect.soft(after?.constraints, text).toEqual(before.constraints);
+      }
+    }
+  },
+);
+test.each([
+  "order D0618, I cannot have dairy",
+  "order D0618, my maximum is 250 rupees",
+])("wording variants %s", async (text) => {
+  const { turn } = await setup();
+  expect((await turn(text)).cart).toBeNull();
+  expect((await turn("order D0618")).cart).toBeNull();
+});
+test("a replacement-only cap cannot change the old restaurant even on rejection", async () => {
+  const { turn } = await setup();
+  const first = await turn("order D0001");
+  const candidate = await turn("add D1955 under 300");
+  expect(candidate.cart.constraints).toEqual(first.cart.constraints);
+  expect(candidate.cart.revision).toBe(first.cart.revision);
+  expect(candidate.trace).not.toContain("update_cart");
+  expect(candidate.cart.total).toBe(343);
+});
+test("ordinary follow-ups cannot relax a cap or revive an old prompt", async () => {
+  const { turn } = await setup();
+  const before = await turn("order D0618 under 300");
+  const blocked = await turn("make it two under 600");
+  expect(blocked.cart.total).toBe(272);
+  expect(blocked.cart.constraints.budget.amount).toBe(300);
+  expect((await turn("yes", before.prompt.id)).order).toBeUndefined();
+  await turn("change budget to 600");
+  expect((await turn("make it two")).cart.total).toBe(544);
+});
+test("an unknown allergy survives an unrelated command and a stale choice", async () => {
+  const { turn } = await setup();
+  const old = await turn("order from Spice House 7, whatever they recommend");
+  const unclear = await turn("order D0618 without sesame");
+  expect(unclear.outcome).toBe("clarify");
+  expect((await turn("choose 1", old.prompt.id)).cart).toBeNull();
+  expect((await turn("add D0618")).cart).toBeNull();
+});
+
+test("a budget revision retains previous exclusions and adds new ones", async () => {
+  const { turn } = await setup();
+  await turn("order D0606 without dairy");
+  const change = await turn("change budget to 600 without peanuts");
+  expect(change.cart.constraints.exclude_allergens).toEqual([
+    "dairy",
+    "peanut",
+  ]);
+  expect(change.cart.constraints.budget.amount).toBe(600);
+  expect((await turn("add D0618")).cart.items).toHaveLength(1);
+});
+test("unresolved safety issues allow factual help and order management but no selection", async () => {
+  const { turn } = await setup();
+  const first = await turn("order D0001");
+  const placed = await turn("yes", first.prompt.id);
+  const unclear = await turn("order D0618 without peanuts and sesame");
+  expect(unclear.outcome).toBe("clarify");
+  expect(unclear.text).toMatch(/sesame/i);
+  const info = await turn("show me D0618");
+  expect(info.text).toContain("272");
+  expect(info.text).toMatch(/cannot verify/i);
+  expect(info.prompt).toBeUndefined();
+  expect((await turn("track order")).order.order_id).toBe(
+    placed.order.order_id,
+  );
+  expect((await turn("cancel order")).order.order_id).toBe(
+    placed.order.order_id,
+  );
+  expect((await turn("order D0618")).cart).toBeNull();
+  await turn("I meant dairy");
+  const added = await turn("order D0606");
+  expect(added.cart.constraints.exclude_allergens).toEqual(["peanut", "dairy"]);
+  expect((await turn("add D0618")).cart.items).toHaveLength(1);
+});
+test("abandoning an unresolved request leaves active limits intact", async () => {
+  const { turn } = await setup();
+  const start = await turn("order D0606 without dairy");
+  await turn("add D0618 without sesame");
+  await turn("abandon this request");
+  const next = await turn("add D0618");
+  expect(next.cart.revision).toBe(start.cart.revision);
+  expect(next.cart.constraints.exclude_allergens).toEqual(["dairy"]);
 });
