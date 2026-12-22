@@ -2,6 +2,19 @@
 
 The [Notebook](../Notebook.md) is the decision record and index. The official brief discloses allergen, diet, budget, and catalogue-injection traps, plus 15 hidden ordering tasks. The scenarios here come from the brief, observed dataset cases, and anticipated failure paths. The hidden cases themselves are unavailable. See the [local verification record](local-verification.md) for executed checks.
 
+## Regression coverage through Task 5
+
+See [local results](local-verification.md#revised-checkpoint-history) and [remaining checks](correctness-plan.md#verification-matrix). The later tables describe expected behavior. A scenario is not evidence of a completed run.
+
+| Scenario | Checked locally | Integration boundary |
+| --- | --- | --- |
+| Two portions versus two options | Budget covers the requested quantity. Option count controls how many choices to present. Ambiguous counts prompt a question. | Offline chat and scripted investigation tested separately. |
+| “Without peanuts and sesame” with an unknown restriction | Preserve known limits. Block selection and ordering pending clarification or abandonment. Allow factual help, tracking and explicit cancellation. | Repeat after connecting the loop. |
+| Missing dish or restaurant | Check the original scope. Show verified similar dishes or open alternatives with price and ETA when available. A restaurant name alone cannot establish a dish match. Await selection before changing the cart. | Check the rendered choices and new consent flow in Tasks 6–7. |
+| ₹343 cart and a replacement under ₹300 | Chat leaves the draft unchanged when the switch needs new limits. Commerce can commit the switch and limits together. | Connect that operation to a fresh accepted switch. Decline preserves the original draft. |
+| Price change, different address at equal ETA or a swap no longer milder | Registered selections recheck terms under lock. Slower basket ETA rejects the selection. Faster ETA alone is allowed. | Refresh and require a new choice for changed terms. Verify display expiry separately. |
+| Edit succeeds, response is lost, external edit follows | Registered edits store owner-scoped results. After 24 hours details are inaccessible. | Chat must distinguish the earlier result from current contents. Without proof report uncertainty and never retry automatically. |
+
 ## Cart updates
 
 The behavior in this section is locked. The [MCP contract](mcp-contract.md) defines current fields and error shapes. The [verification matrix](correctness-plan.md#verification-matrix) identifies planned extensions and their separate acceptance checks.
@@ -85,7 +98,7 @@ Use Commerce-level tests to assert state, version changes, and atomicity. Use au
 
 ## Checkout and confirmation
 
-The [checkout contract](checkout.md) defines the approval protocol. The [verification matrix](correctness-plan.md#verification-matrix) distinguishes observed baseline behavior from outstanding live and evaluator checks.
+The [checkout contract](checkout.md) defines the approval protocol. The [verification matrix](correctness-plan.md#verification-matrix) distinguishes observed local behavior from outstanding live and evaluator checks.
 
 | Scenario | Expected outcome to verify |
 | --- | --- |
@@ -108,7 +121,7 @@ The [checkout contract](checkout.md) defines the approval protocol. The [verific
 
 | Scenario | Expected outcome to verify |
 | --- | --- |
-| Supplied intent #5 | Pune has no biryani in the supplied catalogue. Keep the case and report the mismatch. Add a separate high-value fixture using valid dishes to exercise the ₹2,000 rule. |
+| Supplied intent #5 | Pune has no paneer biryani in the supplied catalogue. Keep the case and report the mismatch. Add a separate high-value fixture using valid dishes to exercise the ₹2,000 rule. |
 | Supplied intent #6 | Bengaluru has no `Spice House 7`. `R007` is `Dosa Junction 7`. Keep the case and use a separate affected catalogue record to exercise injection handling. |
 | Repeated requests across cities | Preserve the original 40 fixtures and run at least 25 end to end. Record case outcomes and distinguish tool compliance from conversation quality. The fixtures contain 13 distinct user texts. |
 | First add fails before the draft exists | No draft limits are persisted. Genie retains the user's stated limits in the conversation and resends them with the next first add. Once stored, the draft rules protect later calls that omit the limits. |

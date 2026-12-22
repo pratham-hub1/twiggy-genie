@@ -2,6 +2,12 @@
 
 Design proofs for the reviewed [Twiggy Genie architecture](../ARCHITECTURE.md). They model the locked product rules and the implementation assumptions. A proof below applies if the code, storage, and transport meet those assumptions. [Local implementation evidence](local-verification.md) is tracked separately.
 
+## Applicability through Task 5
+
+These arguments concern the original Commerce, MCP and Genie transitions. The [investigation proofs](genie-investigation-proofs.md#verification-status) add P1–P7 for permission, evidence, timed choices, guarded edits, bounded recovery and evaluation. The [current matrix](correctness-plan.md#verification-matrix) links tested properties to code and entry points.
+
+A read or a proposed option creates no order. A registered guarded edit can change a draft only under Commerce validation. An edit receipt confers no checkout authority. The checkout argument still requires the same owner, current preview and approvals. Extending this argument to displayed choices requires the acknowledgement, event and recovery checks in Tasks 6–7. The [Task 5 tests](local-verification.md#task-5-checkpoint) cover the investigation loop separately from signed-in dispatch.
+
 ## State, assumptions, and proof approach
 
 Use the state `S = (U, K, D, P, A, O)`: users and profiles, catalogue, drafts, previews, approvals, and orders. A transition takes authenticated identity and validated input and either commits a specified new state or rejects the requested mutation. Track and cancel may reconcile due simulator progress as an explicitly modeled state change. Begin with an imported catalogue and no user drafts or orders.
@@ -85,7 +91,7 @@ An injected description has no route to mutate authorization, prices, or approva
 
 ## End-to-end traces and implementation evidence
 
-| Trace | State assertion to demonstrate after implementation |
+| Trace | State assertion for the trace |
 | --- | --- |
 | Eval token → search → menu → add → preview → place → track | The same owner reaches all protected steps. The returned order has the reviewed dish IDs, total, and status. A second token cannot track it. |
 | Genie high-value replies → approval write → MCP place | A first reply or a reply targeting the wrong prompt writes no approval. The matching second reply writes approval for the exact preview. Only that committed record lets the subsequent bearer-authenticated place call pass the high-value gate. |

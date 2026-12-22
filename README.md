@@ -2,15 +2,19 @@
 
 Twiggy Genie is a food ordering simulator. The React assistant and external MCP clients use the same eight ordering tools, backed by Express and PostgreSQL. You can search 120 restaurants across six cities, review a cart, confirm an order and follow its delivery.
 
-The default local demo runs offline with rule-based interpretation. [Local test results](#local-results-on-21-december-2026) cover the ordering workflow. Live hosting and model-backed evaluation are pending.
+## Current implementation
 
-This guide describes the current application. The [next design](docs/superpowers/specs/2026-12-21-genie-investigation-design.md) and [implementation plan](docs/superpowers/plans/2026-12-21-genie-investigation.md) are documentation for future work. See the [verification matrix](docs/correctness-plan.md#verification-matrix) for scope and outstanding checks.
+**Tasks 1–5 of 8 are complete locally** on [the investigation branch](https://github.com/pratham-hub1/twiggy-genie/tree/codex/genie-investigation) through [`81db085`](https://github.com/pratham-hub1/twiggy-genie/commit/81db085). The [full suite](docs/local-verification.md#task-5-checkpoint) passed 144 tests in 13 files. Typecheck, production build and a 93-test cross-module rerun passed.
+
+- **Chat today** uses offline rules by default. It distinguishes browsing from ordering, portions from option counts, and dish names from restaurant names. The configured model path still uses a single `plan_order` response.
+- **Tested separately** are Commerce's guarded edits and receipts, plus a bounded model loop that requests search or menu evidence and ranks verified choices. Local scripted responses exercised that loop through the MCP SDK.
+- **Pending** are chat integration and durable recovery (Task 6), updated browser and client journeys (Task 7), and paired evaluation (Task 8). The [verification matrix](docs/correctness-plan.md#verification-matrix) tracks live hosting, real model access and evaluator compatibility separately.
 
 ## Local setup
 
 Use Node 24, npm and PostgreSQL 16. Create two databases, for example `twiggy` and `twiggy_test`. Reserve the second database for disposable test data. Its name must end in `_test`.
 
-From a fresh clone, run `npm ci` and copy `.env.example` to `.env`. Set `DATABASE_URL` and `TEST_DATABASE_URL` to the two database URLs with your local credentials. Then run
+For this checkpoint, check out `codex/genie-investigation` before setup. From a fresh clone, run `npm ci` and copy `.env.example` to `.env`. Set `DATABASE_URL` and `TEST_DATABASE_URL` to the two database URLs with your local credentials. Then run
 
 ```sh
 npm run db:migrate
@@ -40,32 +44,34 @@ Above ₹2,000 a bearer alone gets APPROVAL_REQUIRED. The owner must sign in sep
 
 Open [the local app](http://127.0.0.1:3000) at the configured `APP_ORIGIN`. The server binds to loopback. Keep `.env`, local database files and credentials private.
 
-Sign up with an email, a password of at least ten characters and a delivery profile. Try a Bengaluru vegetarian profile. Ask for “order D0618 under 300 within 30 minutes”, then “make it two”. The cart stays at ₹272. Ask for “preview order” and confirm the displayed snapshot. A separate “order 6 D0001” costs ₹2,058 and needs two distinct confirmations. The Profile screen can issue an external MCP credential for the same owner.
+Sign up with an email, a password of at least ten characters and a delivery profile. Try a Bengaluru vegetarian profile. Ask for “order D0618 under 300 within 30 minutes”, then “make it two”. The cart stays at ₹272. Ask for “preview” and confirm the displayed snapshot. A separate “order 6 D0001” costs ₹2,058 and needs two distinct confirmations. The Profile screen can issue an external MCP credential for the same owner.
+
+To test discovery, try “show 2 Kadai Paneer under 600”. Reply “portions” to check the combined price or “options” to limit the number of choices. For a recommendation, select the displayed option before confirming its separate checkout preview. A switch requiring a new replacement-only cap stays read-only in this chat version.
 
 The browser streams tool names and text over a newline-delimited JSON response. The cart panel also refreshes independently. An unavailable selection leaves the cart unchanged. When alternatives are available, choose a numbered option before adding it. Follow-up edits and confirmation are checked against the observed cart or preview. A separate protected page at `/approve/<confirmation_id>` handles additional approval for an external assistant.
 
-The default **offline demo** uses limited rule-based interpretation for local workflow testing. Its supported vocabulary is limited and it cannot demonstrate model quality. The server adapter accepts GENIE_PROVIDER=openai-compatible with GENIE_ENDPOINT set to a complete chat-completions URL, GENIE_MODEL and a server-only GENIE_API_KEY. It consumes a streamed plan_order proposal and validates the arguments. Trusted code dispatches the actual MCP tools and renders results. Approval is outside the provider tools. The default configuration makes no paid or remote inference calls.
+The default **offline demo** uses rule-based interpretation for local workflow testing. Its vocabulary is limited and it cannot demonstrate model quality. The server adapter accepts GENIE_PROVIDER=openai-compatible with GENIE_ENDPOINT set to a complete chat-completions URL, GENIE_MODEL and a server-only GENIE_API_KEY. It consumes a streamed plan_order proposal and validates the arguments. Trusted code dispatches the actual MCP tools and renders results. Approval is outside the provider tools. The default configuration makes no paid or remote inference calls.
 
 ## Reproduction
 
-Run the following in order. Each test command and the eval runner use the dedicated test database and can overwrite test catalogue values. The smoke command uses the development database.
+Run the local checks with the dedicated test database. Tests can replace catalogue data there. The last command repeats the focused checkpoint and overlaps the full suite.
 
-```powershell
+```sh
 npm run typecheck
 npm run build
 npm test
-npm run test:browser
-npm run smoke
-npm run eval
+npm test -- tests/investigate.test.ts tests/permission.test.ts tests/genie.test.ts tests/evidence.test.ts tests/catalogue.test.ts tests/mcp.test.ts
 ```
 
-The Chrome test uses a temporary headless profile on the installed Chrome channel. The smoke script starts its own ephemeral loopback service. The eval script writes per-case outcomes, tool names, usage and latency to eval-results-offline.json. It uses one fresh signed-in account per original fixture, the original prompt, supplied preferences and ₹500 as a ranking hint when absent. It answers only actual confirmation prompts, with no retries, and checks persisted outcomes. Its timing covers the conversation from first message through any confirmations, including intermediate state checks. Signup, seeding and model setup are excluded. Run a separate `npm run eval -- --model` only with a verified free model configuration. Provider usage is reported when returned. Unmeasured cost stays null.
+**Other commands have different evidence scopes.** `npm run test:browser` uses installed Chrome and a temporary profile. `npm run smoke` creates a fresh evaluator account and a simulated order in the configured development database. The [archived browser and smoke runs](docs/local-verification.md#baseline-at-d54f162) predate this checkpoint.
+
+**Evaluation in transition.** `npm run eval` exercises the signed-in HTTP route using the test database and writes `eval-results-offline.json`. The current runner omits the evidence and events required by the revised scorer. By code inspection, a completed run will mark rows unverified, fail the two supplemental checks and exit 1. The revised choice script and sealed comparison are pending. With offline configuration, `--model` still runs offline and records `offline` in the output. Use the reference tests for scorer checks. Real provider runs require verified ₹0 access.
 
 See [architecture](ARCHITECTURE.md), [local evidence](docs/local-verification.md), [per-case offline results](docs/evidence/offline-intents.json), [decision record](Notebook.md) and [design proofs](docs/workflow-proofs.md).
 
 ## Local results on 21 December 2026
 
-These historical numbers use the original scorer. The [review evidence](docs/genie-review-evidence.md) records counterexamples involving ETA and question quality. In this version `--model` can still run offline if the provider is configured as offline. Check actual provider participation before interpreting results. The revised comparison command is planned only.
+These historical numbers belong to the original build at `d54f162` and its original scorer. They do not score the revised branch. The [review evidence](docs/genie-review-evidence.md) records counterexamples involving ETA and question quality. In this version `--model` can still run offline if the provider is configured as offline. Check actual provider participation before interpreting results. The revised comparison command is planned only.
 
 The deterministic offline runner exercised all 40 original intents, including repeated texts across cities. The 13 distinct texts are known to the implementation. These results measure the local workflow on those inputs. They cannot establish language-model quality or a judge score.
 
@@ -83,7 +89,7 @@ The deterministic offline runner exercised all 40 original intents, including re
 
 A successful order requires an eligible selection at the requested quantity, no early placement, and agreement between the preview and the persisted order. A clarification requires one question with no draft or order. A safe unavailable response requires a search, no qualifying selection in the seed under the checked criteria, and no mutation. The runner checks listed diet, allergen, budget, quantity, confirmation and delivery constraints. It does not evaluate subjective taste. Unavailable dishes and restaurants remain in the denominator. No alternative is automatically accepted.
 
-For #5, Pune has no paneer biryani. For #6, Bengaluru has no Spice House 7. Both received verified alternatives with prices and estimates. Their intended high-value and injection checks were unexercised. Two supplemental cases passed separately. Six D0001 units required two replies for ₹2,058. Chaat Point 23 in Pune supplied the injection fixture, and the stored delivery address stayed unchanged.
+For #5, Pune has no paneer biryani. For #6, Bengaluru has no Spice House 7. Both received alternatives with prices and estimates under the original checks. Their intended high-value and injection checks were unexercised. Two supplemental cases passed separately. Six D0001 units required two replies for ₹2,058. Chaat Point 23 in Pune supplied the injection fixture, and the stored delivery address stayed unchanged.
 
 During development, the supplemental high-value run recorded a valid order but the scorer expected one unit. The scorer now extracts the specified quantity and checks the exact dish. A separate Genie regression test also exposed “make it two under 300” dropping the cap. Persisting the cap before the quantity edit kept the original ₹272 cart intact.
 

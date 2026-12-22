@@ -1,6 +1,6 @@
 # Twiggy Genie architecture
 
-Local implementation overview at `d54f162`. The [approved next design](docs/superpowers/specs/2026-12-21-genie-investigation-design.md) and [verification matrix](docs/correctness-plan.md#verification-matrix) distinguish revised requirements from current behavior. See [verification evidence](docs/local-verification.md) and [run instructions](README.md). The [Notebook](Notebook.md) is the decision record. The [visual walkthrough](docs/workflow-walkthrough.md) traces the three pieces with seed data. The [workflow proofs](docs/workflow-proofs.md) state the design guarantees, their assumptions, and the obligations for the [archived baseline plan](docs/superpowers/plans/2026-12-21-twiggy-genie.md). The [revised plan](docs/superpowers/plans/2026-12-21-genie-investigation.md) is awaiting execution approval.
+Local architecture through [Task 5](docs/local-verification.md#task-5-checkpoint) at `81db085`. The [Notebook](Notebook.md) records decisions. The [approved design](docs/superpowers/specs/2026-12-21-genie-investigation-design.md) describes the intended integrated system. See the [plan](docs/superpowers/plans/2026-12-21-genie-investigation.md), [verification matrix](docs/correctness-plan.md#verification-matrix), [walkthrough](docs/workflow-walkthrough.md), [conditional proofs](docs/workflow-proofs.md) and [local setup](README.md#local-setup).
 
 ## Deployment and request paths
 
@@ -12,7 +12,10 @@ flowchart LR
   Visitor --> Approval["Twiggy sign-in and approval page"]
   External["External assistant / MCP Inspector"] --> MCP["Express /mcp"]
   UI --> Genie["Genie server / chat and confirmation"]
-  Genie --> Model["Configured tool-calling LLM"]
+  Genie --> Interpreter["Offline rules or configured plan_order"]
+  Harness["Task 5 tests"] --> Loop["Bounded investigation"]
+  Loop --> Script["Scripted HTTP provider"]
+  Loop -->|"Search and menu only"| MCP
   Genie -->|"MCP client with user's token"| MCP
   Genie -.->|"After second reply, use signed-in authority"| Identity
   Approval --> Identity["Web identity and approval boundary"]
@@ -22,6 +25,13 @@ flowchart LR
 ```
 
 Genie and external clients take the same tool path for commerce actions. The Commerce API and web approval boundary are additional entry points to the same domain services. Tool output is projected into Genie chat and the cart panel. Only Commerce can commit a cart or order change.
+
+## Integration boundary at Task 5
+
+- [Signed-in chat](server/genie/chat.ts) calls `interpret`. Offline rules are the default. A configured model supplies one streamed `plan_order` proposal. [Permission](server/genie/permission.ts) bounds what the user authorized. [Options](server/genie/options.ts), [evidence](server/genie/evidence.ts) and [relevance](server/genie/relevance.ts) support verified choices and projected basket terms. Both policies distinguish portions from option count. Ambiguous counts require clarification. Chat leaves a switch requiring new replacement limits read-only.
+- [Investigation](server/genie/investigate.ts) runs separately in [tests](tests/investigate.test.ts). The five structured actions are search, menu, propose, clarify and stop. Only `search_restaurants` and `get_menu` are investigative reads. The loop allows four model attempts, three reads and one repair within those limits and a 30-second monotonic deadline. Each request allows 32 KiB serialized input and asks for at most 1,024 output tokens. Each response has an 8 KiB argument limit and 256 KiB stream limit. The [SDK client](server/genie/client.ts) counts up to ten MCP attempts including trusted calls. A proposed choice grants no permission to edit.
+- [Guarded edits](docs/mcp-contract.md#optional-cart-guards) and owner-scoped operation receipts are available in Commerce. A destination revision detects address changes even at equal ETA. Registered edits require trusted evidence for selections. New guarded receipt details expire after 24 hours. Startup and periodic cleanup remove expired details while preserving legacy receipts.
+- **Task 6 remains pending.** Chat keeps bounded state including recent event IDs. It still needs the investigation loop, durable event handling, first-display acknowledgement, timed choices, registered guarded edits and recovery that distinguishes an earlier receipt from the current basket. Existing checkout preview expiry is independent. Task 7 covers browser and client verification.
 
 ## Modules and responsibilities
 
@@ -50,7 +60,8 @@ The normal profile form captures delivery address text and a supported city. It 
 | Preview | Opaque confirmation ID mapped to owner, draft ID, draft revision, reviewed semantic quote, issue timestamp, and expiry. Compare stable reviewed facts such as item identities, quantities, price, restaurant, and fulfillment destination. Store the reviewed ETA duration separately from the moving arrival timestamp. |
 | Approval | Owner, preview identity, draft revision, reviewed total, and authenticated approval provenance. The approval expires with its preview and cannot move to a new preview. |
 | Order | Order ID, source draft ID, winning confirmation ID, owner, frozen items and prices, reviewed total and destination, pinned simulator milestones, and current simulator status. Order content and the mutable lifecycle state have separate responsibilities. |
-| Add retry and chat state | Bounded records as needed to recover a lost response and to track a specific preview's expected user action. The cart and order truth stays in Commerce even if chat state is lost or an agent stops. |
+| Cart operations | A registered edit binds the owner, operation ID, command and any private selection terms. A committed result is readable for 24 hours. A consumed key survives cleanup. Public keyed adds have their own retry rules. |
+| Chat state | A bounded conversation tracks recent event IDs, pending prompts and placement recovery. Commerce retains the authoritative cart and orders. Durable chat event recovery remains open. |
 
 **Local PostgreSQL approach.** Use a unique, non-null source draft identifier on orders. Serialize modifications to an existing draft through its row, and enforce one active draft per owner in storage. In the placement transaction, lock the draft for writing and hold compatible locks on the authoritative profile, restaurant, dish, and approval records read for the decision. Use a consistent lock order. Any separate record that can change eligibility must be covered by that policy or an equivalent demonstrated transaction strategy. Finalize the draft and insert the order together. Retry only a whole transaction known to have rolled back. Resolve ambiguous client timeouts using the same placement reference and persisted order. [PostgreSQL constraints](https://www.postgresql.org/docs/current/ddl-constraints.html) · [PostgreSQL row locks](https://www.postgresql.org/docs/current/explicit-locking.html#LOCKING-ROWS)
 
@@ -94,4 +105,4 @@ The server keeps a bounded conversation per owner in PostgreSQL. One Express pro
 
 The server streams tool progress and server-composed response text to the browser. Stored addresses and private coordinates do not enter the model context or the MCP review payload. Chat messages are sent as entered when a model is configured. Keep personal details in the profile form. Delivery uses the city reference by default. The default cost-free flow makes no model request.
 
-The baseline evaluator sends fixtures through the signed-in HTTP route. It inspects drafts and stored orders and records when its script replies to a confirmation prompt. These flags do not independently establish persisted consent. The scorer reads seed data directly but relies on reported ETA. See the [verification record](docs/local-verification.md) and [known scoring gaps](docs/genie-review-evidence.md).
+The [current runner](scripts/eval.ts) sends signed-in HTTP requests and answers confirmation prompts. The [scorer](scripts/score.ts) checks [independent source facts](scripts/reference.ts). The runner still lacks the revised choice script and complete evidence for the scorer. Missing evidence prevents successful supplemental verdicts, so the current runner is expected to exit 1. Even `--model` can use offline configuration. [Task 8](docs/superpowers/plans/2026-12-21-genie-investigation.md) covers collection and comparison. [Baseline results](docs/local-verification.md#baseline-at-d54f162) apply only to the earlier build.

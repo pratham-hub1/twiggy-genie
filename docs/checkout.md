@@ -2,6 +2,12 @@
 
 The [Notebook](../Notebook.md) records the checkout decisions. The approval page is the agreed design basis for high-value orders from external assistants. The [MCP contract](mcp-contract.md) defines the local wire protocol. Successful evaluator approval remains open. [Local checkout tests](local-verification.md) cover server behavior. Live verification is pending.
 
+## Selection and checkout at Task 5
+
+A successful [guarded edit](mcp-contract.md#optional-cart-guards) changes the draft. Its receipt proves the edit outcome only. Placing an order still requires a valid checkout preview and the applicable confirmations. A selection deadline cannot extend a preview or stand in for approval.
+
+The five-minute **checkout preview** is in use. The separate five-minute **offer** lifetime from server acknowledgement of first display, with the original deadline carried into a switch, awaits chat and browser integration. The [local checkpoint](local-verification.md#task-5-checkpoint) covers Commerce selection guards, signed-in confirmation and the bearer-only high-value denial. Supplemental case 41 uses a signed-in owner. Successful checkout above ₹2,000 for a fresh evaluator identity remains open.
+
 ## Confirmed invariants
 
 - `preview_order` returns a confirmation ID for the user's order preview. A successful `place_order` requires a valid, unexpired preview ID for the authenticated user.

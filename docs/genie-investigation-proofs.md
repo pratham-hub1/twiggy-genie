@@ -1,6 +1,6 @@
 # Genie investigation proofs and verification obligations
 
-**Scope** — Approved revision [design](superpowers/specs/2026-12-21-genie-investigation-design.md). This extends the [existing workflow proofs](workflow-proofs.md). The [baseline counterexamples](genie-review-evidence.md) describe the existing implementation. All results below are conditional mathematical arguments or finite checks of a model. Product conformance, model behaviour and live operation need separate experiments.
+**Scope** — Approved revision [design](superpowers/specs/2026-12-21-genie-investigation-design.md). This extends the [existing workflow proofs](workflow-proofs.md). The [baseline counterexamples](genie-review-evidence.md) describe the original build at `d54f162`. All results below are conditional mathematical arguments or finite checks of a model. Product conformance, model behaviour and live operation need separate experiments.
 
 ## Assumptions and what could break them
 
@@ -335,6 +335,8 @@ Observed on Node on 22 December 2026 — 162 destination and swap cases, 18 plac
 | --- | --- | --- |
 | P1–P7 formal reasoning | Conditional design arguments | Check A1–A5 and each boundary in the actual implementation. |
 | Finite abstraction and menu sweep | Executed within the stated bounds | Expand to races, failed approval writes and injected provider responses at runtime. |
-| Existing implementation | Counterexamples recorded | Retain them as red tests. Historical passes are for the previous scope. |
-| Revised software and paired evaluation | Open | Run real entry points, database assertions, adversarial tests and provider comparison after approval and implementation. |
+| Baseline at `d54f162` | Counterexamples recorded | See the [disposition of each finding](genie-review-evidence.md#status-through-task-5). |
+| P1–P4a · Tasks 2–5 | Local checks of permission, basket evidence, locked guards, receipts and bounded investigation | [Test evidence](local-verification.md#revised-checkpoint-history) covers individual paths. P3b first display, timed switches and P4a chat recovery remain integration checks. |
+| P5–P6a · Tasks 1 and 8 | Source checks and negative controls tested. Private scenarios sealed. | Complete collection, blind calibration, provider participation and paired results remain open. |
+| P7 · Integration | Existing checkout and local SDK paths exercised | Tasks 6–7 must connect the new components and test the full event sequence. The [matrix](correctness-plan.md#verification-matrix) also tracks live gaps. |
 | Deployment and external evaluator | Open | Verify ₹0 access, real-client journey after idle and high-value evaluator compatibility independently. |
