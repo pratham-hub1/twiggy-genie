@@ -2,19 +2,19 @@
 
 **Scope** — Local review on 21 December 2026 at `d54f162`, Node 24 on Windows. This is the starting point for the [F1–F8 review](../Notebook.md#feedback-review-checklist). No product changes, provider calls, new orders or full application test reruns were used to establish these findings. A counterexample refutes a general claim. It does not measure failure frequency on real users.
 
-## Status through Task 7
+## Status during Task 8
 
-The [local record](local-verification.md#task-7-checkpoint) maps each change to commits, commands and observed results. The [original observations](#findings-and-tests-that-would-close-them) and their source links refer to [the baseline tree](https://github.com/pratham-hub1/twiggy-genie/tree/d54f162428048f390869ecee6bd04301aaa563ca).
+The [local record](local-verification.md#task-8-in-progress) maps each change to commits, commands and observed results. The [original observations](#findings-and-tests-that-would-close-them) and their source links refer to [the baseline tree](https://github.com/pratham-hub1/twiggy-genie/tree/d54f162428048f390869ecee6bd04301aaa563ca).
 
-| Finding | Evidence through Task 7 | Still needed |
+| Finding | Local evidence | Still needed |
 | --- | --- | --- |
 | R1–R2 | Task 2 checked permission, retained limits, unknown restrictions and ambiguous targets in signed-in chat. Both policies cover preview commands. Chrome exercised decline and switching. | Verify real model behavior on unfamiliar requests. |
 | R3 | Task 3 recovered D1955 and checked whole-basket bounds. Task 5 separated option counts and portions. Chrome verified expiry, a changed price and a faster basket. | Check live availability and timing. |
 | R4 | Tasks 3–5 tested evidence binding, relevance and fresh selection predicates. | Check final wording, ranking and unsupported preferences with real requests. |
 | R5 | Task 6 verifies scripted provider ranking and read decisions through the signed-in route. | Verify the live model’s decisions and participation. |
 | R6 | Restart, changed carts, interrupted placement and consumed event replay have signed-in regressions. Chrome displayed earlier and current quantities separately after an interrupted edit. | Real-provider failure rates remain open. |
-| E1–E2 | Task 1 checked independent ETA, question evidence and exact line identity, including a signed-in order. | Collect required evidence in the runner for all cases. |
-| E3–E4 | Original IDs preserved and unseen scenarios sealed. The runner accepts `--model` with an offline provider and records that provider as offline. Missing evidence and events prevent successful supplemental verdicts. | Task 8 must enforce participation and failed verdicts, then compare frozen pairs with blind review. |
+| E1–E2 | [Replay](../scripts/replay.ts) covers all 42 public and supplemental observations. An independent JSON check recalculated 57 displayed offers. | Check the eligible private pair and residual language judgements. |
+| E3–E4 | Original IDs preserved. Offline `--model` rejected before DB access. Synthetic pairs test participation, missing evidence, both mechanisms, reversed ratings and the paired gate. | The 24 remain sealed. Verify ₹0 access, implement sealed collection and validate private evidence, then calibrate and compare frozen pairs. |
 
 ## Findings and tests that would close them
 

@@ -4,7 +4,7 @@ Twiggy Genie is a food ordering simulator. The React assistant and external MCP 
 
 ## Current implementation
 
-**Tasks 1–7 of 8 are complete locally** through `3dedcea` on `codex/genie-investigation`. The [Task 7 checks](docs/local-verification.md#task-7-checkpoint) passed 168 tests, typecheck, production build, Chrome, two-client SDK smoke and compiled offline startup.
+**Tasks 1–7 are complete locally.** [Task 8 development checks](docs/local-verification.md#task-8-in-progress) cover the public fixtures, two separate mechanisms and simulated comparison controls on `codex/genie-investigation`.
 
 - **Signed-in chat** uses offline rules by default. Configured discovery and swaps can investigate through bounded search and menu reads. Local tests use scripted HTTP responses. Direct commands and checkout stay under server control.
 - **Offers and recovery** bind choices to verified basket terms. The browser acknowledges displayed offers before enabling selection. Chat records event IDs and reconciles interrupted edits and purchases without automatic resubmission.
@@ -68,13 +68,15 @@ npm run test:browser -- --offers
 
 **Other commands have different evidence scopes.** `--offers` runs a focused subset. After migrating and seeding the local development database, `npm run smoke` creates two fresh evaluator accounts with the same profile, verifies cart isolation, places a simulated order and cancels it. Use a loopback development URL. The [archived browser and smoke runs](docs/local-verification.md#baseline-at-d54f162) predate this checkpoint.
 
-**Evaluation in transition.** `npm run eval` exercises the signed-in HTTP route using the test database and writes `eval-results-offline.json`. The current runner omits the evidence and events required by the revised scorer. By code inspection, a completed run will mark rows unverified, fail the two supplemental checks and exit 1. The revised choice script and sealed comparison are pending. With offline configuration, `--model` still runs offline and records `offline` in the output. Use the reference tests for scorer checks. Real provider runs require verified ₹0 access.
+**Development evaluation.** `npm run eval` runs the public 40 and two separate supplements through signed-in HTTP on the test database and writes `eval-results-offline.json`. It verifies effective profiles, observed choices and persisted checkout evidence. A failed required observation exits nonzero. [The repeat](docs/local-verification.md#task-8-in-progress) passed all 40 handling checks with 17 fulfilled orders. The [sanitized evidence](docs/evidence/development-v1.json) includes observations for all 42 cases. Run `npm test -- tests/evals.test.ts tests/compare.test.ts` to replay them and test missing and conflicting evidence.
 
-See [architecture](ARCHITECTURE.md), [local evidence](docs/local-verification.md), [per-case offline results](docs/evidence/offline-intents.json), [decision record](Notebook.md) and [design proofs](docs/workflow-proofs.md).
+**Private evaluation remains open.** The development runner refuses `--model` and `--sealed` before database access. Sealed collection and resume support are pending. The `eval:blind` and `eval:compare` commands require eligible private inputs. Tests use synthetic pairs. No paid calls, private runs, calibrated review or model improvement are reported.
+
+See [architecture](ARCHITECTURE.md), [local evidence](docs/local-verification.md), [archived offline results](docs/evidence/offline-intents.json), [decision record](Notebook.md) and [design proofs](docs/workflow-proofs.md).
 
 ## Local results on 21 December 2026
 
-These historical numbers belong to the original build at `d54f162` and its original scorer. They do not score the revised branch. The [review evidence](docs/genie-review-evidence.md) records counterexamples involving ETA and question quality. In this version `--model` can still run offline if the provider is configured as offline. Check actual provider participation before interpreting results. The revised comparison command is planned only.
+These historical numbers belong to the original build at `d54f162` and its original scorer. They do not score the revised branch. The [review evidence](docs/genie-review-evidence.md) records counterexamples involving ETA and question quality. The historical `--model` switch allowed an offline run. That build lacked the revised comparison commands.
 
 The deterministic offline runner exercised all 40 original intents, including repeated texts across cities. The 13 distinct texts are known to the implementation. These results measure the local workflow on those inputs. They cannot establish language-model quality or a judge score.
 
