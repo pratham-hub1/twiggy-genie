@@ -553,3 +553,39 @@ test.each(["offline", "openai-compatible"])(
   },
   18000,
 );
+
+test("offline discovery separates dish, venue, cuisine and spice on signed-in turns", async () => {
+  const { turn, agent } = await setup();
+  const { source } = await import("../server/catalogue/seed.js");
+  const seed = source();
+  await agent
+    .patch("/api/profile")
+    .send({ diet: "nonveg", city: "Hyderabad" })
+    .expect(200);
+  for (const [text, name, cuisine, minimum] of [
+    ["Chicken biryani for two", /chicken biryani/i, "", 0],
+    ["show two portions of chicken biryani", /chicken biryani/i, "", 0],
+    ["Kadai Paneer under 300", /kadai paneer/i, "", 0],
+    ["show me desserts", /./, "Desserts", 0],
+    ["show me something spicy", /./, "", 4],
+    ["show me Gulab Jamun", /gulab jamun/i, "", 0],
+    ["show dessert under 150", /./, "Desserts", 0],
+  ] as const) {
+    if (text === "Kadai Paneer under 300")
+      await agent.patch("/api/profile").send({ city: "Bengaluru" }).expect(200);
+    const reply = await turn(text);
+    expect(reply.cart).toBeNull();
+    expect(reply.options?.length, text).toBeGreaterThan(0);
+    for (const o of reply.options) {
+      const dish = seed.dishes.find((d) => d.id === o.dish_id)!;
+      const restaurant = seed.restaurants.find(
+        (r) => r.id === dish.restaurant_id,
+      )!;
+      expect(dish.name, text).toMatch(name);
+      if (cuisine) expect(restaurant.cuisine).toBe(cuisine);
+      expect(dish.spice_level).toBeGreaterThanOrEqual(minimum);
+      expect(o.alternative).toBe(false);
+      if (text.includes("two")) expect(o.quantity).toBe(2);
+    }
+  }
+}, 15000);

@@ -2,8 +2,10 @@ import type { Cart } from "../cart/policy.js";
 import { tighten, IncompatibleLimits } from "../cart/limits.js";
 import { constraints, normalize, type Limits } from "../catalogue/service.js";
 import { source, tags } from "../catalogue/seed.js";
+import { vocabulary, type Discovery } from "./relevance.js";
 
 const seed = source();
+const recognize = vocabulary(seed.dishes, seed.restaurants);
 // Immutable seed associations are routing hints. Only MCP can establish current eligibility.
 export const kitchenFor = (id: string) =>
   seed.dishes.find((d) => d.id === id)?.restaurant_id;
@@ -40,6 +42,7 @@ export type Scope = {
     | "cancel";
   target?: string;
   units: number;
+  discovery?: Discovery;
   optionCount?: number;
   ambiguousCount?: number;
   askQuantity?: boolean;
@@ -205,21 +208,25 @@ function readCounts(cleaned: string, scope: Scope) {
   const browse = cleaned.match(
     /^(?:show|suggest|recommend|compare|browse|find|list)(?: me)? (.+)$/,
   );
-  if (!browse) return;
-  const bare = browse[1].match(new RegExp("^" + number + "\\b"));
+  const bare = browse?.[1].match(new RegExp("^" + number + "\\b"));
   if (bare && !requested.length && !portionsRequested.length) {
     const n = count(bare[1]);
     if (n < 1 || n > 100 || serving) scope.askQuantity = true;
     else scope.ambiguousCount = n;
   }
-  const food = browse[1]
+  const food = (
+    browse?.[1] ??
+    cleaned.replace(/^(?:order|add|get me|i want|i would like) /, "")
+  )
     .replace(choices, "")
     .replace(portions, "")
     .replace(new RegExp("\\bfor " + number + "$"), "")
     .replace(new RegExp("^" + number + "\\b"), "")
     .replace(/^(?:\s*(?:of|for)\b)*\s*/, "")
+    .replace(/ for the office$/, "")
     .trim();
-  if (knownNames.has(food)) scope.target = food;
+  if (browse && knownNames.has(food)) scope.target = food;
+  return food;
 }
 
 export function admit(
@@ -242,7 +249,7 @@ export function admit(
     .trim();
   const named = cleaned.match(/\bd\d{4}\b/g);
   if (named?.length === 1) scope.target = named[0].toUpperCase();
-  readCounts(cleaned, scope);
+  scope.discovery = recognize(readCounts(cleaned, scope));
   if (
     scope.unresolved ||
     scope.askQuantity ||

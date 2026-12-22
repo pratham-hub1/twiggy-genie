@@ -15,6 +15,7 @@ import { tighten, IncompatibleLimits } from "../cart/limits.js";
 import { isDeepStrictEqual } from "node:util";
 import { normalize } from "../catalogue/service.js";
 import { tags } from "../catalogue/seed.js";
+import { targetFor } from "./relevance.js";
 import type { Limits } from "../catalogue/service.js";
 import type { Cart } from "../cart/policy.js";
 import type { tools } from "../mcp/tools.js";
@@ -358,6 +359,13 @@ async function respond(
   let plan: import("./provider.js").Intent;
   if (command === "read" || command === "add") {
     plan = await interpret(event.text, cart, state.history, usage);
+    const target = targetFor(scope);
+    if (
+      plan.action === "clarify" &&
+      (process.env.GENIE_PROVIDER || "offline") === "offline" &&
+      (target.dish || target.venue || target.cuisine || target.minSpice)
+    )
+      plan = { action: "find" };
     if (!["find", "add", "clarify", "refuse"].includes(plan.action))
       return clarify;
     const interpreted = tighten(

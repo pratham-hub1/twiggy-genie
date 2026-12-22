@@ -5,6 +5,7 @@ import { compare, passesDelivery } from "../catalogue/eta.js";
 import { paise } from "../values.js";
 import type { Cart } from "../cart/policy.js";
 import type { tools } from "../mcp/tools.js";
+import { relevance, targetFor } from "./relevance.js";
 import {
   EvidenceLedger,
   projectBasket,
@@ -118,17 +119,29 @@ export async function find(
   binding: Binding,
 ) {
   const ledger = new EvidenceLedger<Omit<Offer, "reference">>(binding);
-  const quantity = plan.quantity ?? 1,
-    restaurant = plan.restaurant?.toLowerCase(),
+  const target = targetFor(binding.scope);
+  const quantity = binding.scope.units,
+    restaurant = target.venue ?? plan.restaurant?.toLowerCase(),
     dishQuery =
-      plan.filters?.query?.toLowerCase() === restaurant
-        ? undefined
-        : plan.filters?.query?.toLowerCase(),
+      target.dish ??
+      (restaurant ? undefined : plan.filters?.query?.toLowerCase()),
     query = dishQuery ?? restaurant;
+  const filters = {
+    ...plan.filters,
+    cuisine: target.cuisine ?? plan.filters?.cuisine,
+    min_spice_level: target.minSpice ?? plan.filters?.min_spice_level,
+  };
+  const request = {
+    ...target,
+    dish: dishQuery,
+    venue: restaurant,
+    cuisine: filters.cuisine,
+    minSpice: filters.min_spice_level,
+  };
   let reads = 0,
     activeMenu: Menu | undefined;
   const requestedFilter = {
-    ...plan.filters,
+    ...filters,
     query,
     restaurant,
     quantity,
@@ -160,7 +173,7 @@ export async function find(
       return { options, more: true };
     const read = ++reads;
     const result = await call("search_restaurants", {
-      ...plan.filters,
+      ...filters,
       query: q,
       max_price,
       limit: 20,
@@ -205,27 +218,20 @@ export async function find(
             )
           : max_price;
       for (const dish of menu?.dishes ?? r.matching_dishes) {
-        const name = dish.name.toLowerCase();
-        if (
-          q &&
-          (!restaurant || dishQuery || alternatives) &&
-          !name.includes(q)
-        )
-          continue;
+        const match = relevance(request, venue, dish);
+        if (!match || match.alternative !== alternatives) continue;
         if (
           (max !== undefined && dish.price > max) ||
-          dish.spice_level < (plan.filters?.min_spice_level ?? 0) ||
-          dish.spice_level > (plan.filters?.max_spice_level ?? 5)
+          dish.spice_level > (filters.max_spice_level ?? 5)
         )
           continue;
-        if (alternatives && !restaurant && q && !name.split(/\W+/).includes(q))
-          continue;
+        if (alternatives && !restaurant && q && match.shared !== q) continue;
         const quote = projectOffer(venue, dish, quantity, limits, cart, menu);
         if (!quote) continue;
         const reasons = [
           alternatives
-            ? q
-              ? "Also matches " + q
+            ? match.shared
+              ? "Also matches " + match.shared
               : "Open alternative restaurant"
             : "Matches the requested filters",
           "Basket ₹" + quote.basket_total,
