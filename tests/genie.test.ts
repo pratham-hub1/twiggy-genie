@@ -5,6 +5,35 @@ import { account } from "./helpers.js";
 import { pool } from "../server/db/client.js";
 import { seed } from "../server/catalogue/seed.js";
 import { viewCart, addToCart } from "../server/cart/service.js";
+import { scripted, stream } from "./provider.js";
+function recommendation(input: any) {
+  const common = { rule_observations: [] };
+  const { scope, candidates, turns } = input;
+  if (!input.coverage.length)
+    return stream({
+      ...common,
+      action: "search",
+      missing: "dish",
+      args: scope.cuisine
+        ? { cuisine: scope.cuisine }
+        : { query: "Kadai Paneer" },
+    });
+  if (!candidates.length)
+    return stream({ ...common, action: "stop", reason: "proven_absence" });
+  const add = turns.at(-1).text.startsWith("order any");
+  const ranked = [...candidates].reverse().slice(0, add ? 1 : scope.maxOptions);
+  return stream({
+    ...common,
+    action: "propose",
+    mode: add ? "add" : "recommend",
+    candidates: ranked.map((c: any) => ({
+      ref: c.ref,
+      quantity: c.quantity,
+      rules: scope.rules.map((r: any) => r.ref),
+      reasons: ["price"],
+    })),
+  });
+}
 import { createServer } from "node:http";
 const server = app.listen(0, "127.0.0.1");
 const origin = "http://127.0.0.1:3000";
@@ -37,6 +66,14 @@ async function setup() {
       .split("\n")
       .map((s) => JSON.parse(s));
     expect(events.at(-1).type).toBe("done");
+    const last = events.at(-1);
+    if (last.offer_id && last.activation === "pending") {
+      await agent
+        .post("/api/chat/offers/display")
+        .set("Origin", origin)
+        .send({ offer_id: last.offer_id, prompt_id: last.prompt.id })
+        .expect(200);
+    }
     return {
       ...events.at(-1),
       trace: events.filter((e) => e.type === "tool").map((e) => e.name),
@@ -199,52 +236,101 @@ test("unavailable named dishes cannot cause an arbitrary add or swap", async () 
 });
 test("successful model stream proposes only, excludes private address and needs real confirmation", async () => {
   const { turn, counts } = await setup();
-  let payload = "";
-  const fake = createServer(async (req, res) => {
-    for await (const chunk of req) payload += chunk;
-    res.writeHead(200, { "Content-Type": "text/event-stream" });
-    const part = (name: string, args: string) =>
-      "data: " +
-      JSON.stringify({
-        choices: [
-          {
-            delta: {
-              tool_calls: [{ index: 0, function: { name, arguments: args } }],
-            },
-          },
-        ],
-      }) +
-      "\n\n";
-    res.write(part("plan_order", '{"action":"find",'));
-    res.end(
-      part(
-        "",
-        '"filters":{"query":"Kadai Paneer"},"limits":{"budget":{"amount":300,"operator":"lt"}}}',
-      ) + "data: [DONE]\n\n",
-    );
-  });
-  fake.listen(0, "127.0.0.1");
-  await once(fake, "listening");
-  process.env.GENIE_PROVIDER = "openai-compatible";
-  process.env.GENIE_ENDPOINT =
-    "http://127.0.0.1:" +
-    (fake.address() as import("node:net").AddressInfo).port;
-  process.env.GENIE_MODEL = "fixture";
+  const fake = await scripted(recommendation);
   try {
     const implicit = await turn("Kadai Paneer under 300");
     expect(implicit.cart).toBeNull();
     expect(implicit.trace).not.toContain("add_to_cart");
+    expect(implicit.investigation).toMatchObject({
+      attempts: 2,
+      reads: 1,
+      corrections: 0,
+    });
+    const observed = JSON.parse(
+      JSON.parse(fake.requests[1]).messages[1].content,
+    ).candidates;
+    expect(implicit.options[0].dish_id).toBe(observed.at(-1).dish_id);
+    expect(implicit.usage.total_tokens).toBe(40);
     const ambiguous = await turn("order Kadai Paneer under 300");
     expect(ambiguous.cart).toBeNull();
     expect(ambiguous.options.length).toBeGreaterThan(1);
     const v = await turn("order any Kadai Paneer under 300");
-    expect(payload).not.toContain("Lake View");
+    expect(fake.requests.join("")).not.toContain("Lake View");
     expect(v.preview.cart.total).toBeLessThan(300);
     expect((await counts()).orders).toBe(0);
+    const attempts = fake.requests.length;
     expect((await turn("yes", v.prompt.id)).outcome).toBe("placed");
+    expect(fake.requests).toHaveLength(attempts);
   } finally {
     fake.close();
-    process.env.GENIE_PROVIDER = "offline";
+  }
+});
+
+test("an incomplete or contradictory proposal never edits the cart", async () => {
+  const { turn, counts } = await setup();
+  for (const incomplete of [true, false]) {
+    const fake = await scripted((input, i) =>
+      i === 0
+        ? recommendation(input)
+        : stream(
+            {
+              action: "propose",
+              rule_observations: [],
+              mode: "add",
+              candidates: [
+                {
+                  ref: input.candidates[0].ref,
+                  quantity: incomplete ? 1 : 2,
+                  rules: ["r1"],
+                  reasons: ["price"],
+                },
+              ],
+            },
+            !incomplete,
+          ),
+    );
+    try {
+      const reply = await turn("order any Kadai Paneer under 300");
+      expect(reply.investigation.attempts).toBe(incomplete ? 2 : 3);
+      expect(reply.trace).not.toContain("add_to_cart");
+      expect(reply.cart).toBeNull();
+      expect(await counts()).toEqual({ orders: 0, approvals: 0 });
+    } finally {
+      fake.close();
+    }
+  }
+});
+
+test("address change during a proposal discards mixed evidence", async () => {
+  const { agent, turn } = await setup();
+  const real = globalThis.fetch;
+  const fake = await scripted(recommendation);
+  let changed = false;
+  globalThis.fetch = async (input, init) => {
+    const response = await real(input, init);
+    if (
+      !changed &&
+      typeof init?.body === "string" &&
+      init.body.includes('"search_restaurants"')
+    ) {
+      changed = true;
+      await agent
+        .patch("/api/profile")
+        .send({ address: "Hill View" })
+        .expect(200);
+    }
+    return response;
+  };
+  try {
+    const result = await turn("order any Kadai Paneer under 300");
+    expect(changed).toBe(true);
+    expect(result.cart).toBeNull();
+    expect(result.options).toBeUndefined();
+    expect(result.trace).not.toContain("add_to_cart");
+    expect(result.code).toBe("QUOTE_CHANGED");
+  } finally {
+    globalThis.fetch = real;
+    fake.close();
   }
 });
 test("a restaurant match alone cannot satisfy a requested dish", async () => {
@@ -471,44 +557,8 @@ test.each(["offline", "openai-compatible"])(
   "portions, option counts and clarification stay separate via signed-in %s",
   async (policy) => {
     const { turn, counts } = await setup();
-    const fake = createServer(async (req, res) => {
-      for await (const _ of req) {
-      }
-      res.writeHead(200, { "Content-Type": "text/event-stream" });
-      const action = {
-        action: "find",
-        quantity: 1,
-        filters: { query: "Kadai Paneer" },
-      };
-      res.end(
-        "data: " +
-          JSON.stringify({
-            choices: [
-              {
-                delta: {
-                  tool_calls: [
-                    {
-                      index: 0,
-                      function: {
-                        name: "plan_order",
-                        arguments: JSON.stringify(action),
-                      },
-                    },
-                  ],
-                },
-              },
-            ],
-          }) +
-          "\n\ndata: [DONE]\n\n",
-      );
-    });
-    fake.listen(0, "127.0.0.1");
-    await once(fake, "listening");
-    process.env.GENIE_PROVIDER = policy;
-    process.env.GENIE_ENDPOINT =
-      "http://127.0.0.1:" +
-      (fake.address() as import("node:net").AddressInfo).port;
-    process.env.GENIE_MODEL = "fixture";
+    const fake =
+      policy === "offline" ? undefined : await scripted(recommendation);
     try {
       const blocked = await turn("show 2 portions of Kadai Paneer under 300");
       expect(blocked.cart).toBeNull();
@@ -547,7 +597,7 @@ test.each(["offline", "openai-compatible"])(
       );
       expect((await counts()).orders).toBe(0);
     } finally {
-      fake.close();
+      fake?.close();
       process.env.GENIE_PROVIDER = "offline";
     }
   },

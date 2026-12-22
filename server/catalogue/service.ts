@@ -7,6 +7,7 @@ import {
   allergens,
   money,
   paise,
+  sameCuisine,
   fail,
   type Profile,
 } from "../values.js";
@@ -157,7 +158,7 @@ export async function searchRestaurants(
         (r) =>
           r.is_open &&
           r.rating >= (f.min_rating ?? 0) &&
-          (!f.cuisine || r.cuisine.toLowerCase() === f.cuisine.toLowerCase()),
+          (!f.cuisine || sameCuisine(r.cuisine, f.cuisine)),
       )
       .map((r) => {
         const matching_dishes = ds

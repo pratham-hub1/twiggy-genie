@@ -1,5 +1,6 @@
 import type { Dish, Restaurant } from "../catalogue/seed.js";
 import type { Scope } from "./permission.js";
+import { sameCuisine } from "../values.js";
 
 export type Discovery = {
   dish?: string;
@@ -88,8 +89,7 @@ export function relevance(
   if (
     !r.is_open ||
     d.spice_level < (request.minSpice ?? 0) ||
-    (request.cuisine &&
-      request.cuisine.toLowerCase() !== r.cuisine.toLowerCase())
+    (request.cuisine && !sameCuisine(request.cuisine, r.cuisine))
   )
     return;
   const venueMatches =

@@ -1,14 +1,33 @@
 import { Router } from "express";
 import { randomUUID } from "node:crypto";
-import { z } from "zod";
+import { type SelectionBinding } from "../cart/selection.js";
+import { destinationRevision } from "../identity/service.js";
+import {
+  acknowledge,
+  turn,
+  type Turn,
+  claimTurn,
+  checkVersion,
+  dispatchEdit,
+  markOrder,
+  placementState,
+  receipt,
+  replyTo,
+  resolveEdit,
+  saveTurn,
+} from "./turns.js";
 import { sql } from "drizzle-orm";
-import { db } from "../db/client.js";
+import { z } from "zod";
+import { db, clock } from "../db/client.js";
 import { web } from "../identity/routes.js";
 import { type WebPrincipal } from "../identity/service.js";
-import { origin, Problem } from "../values.js";
-import { recordApproval, winningOrderId } from "../checkout/service.js";
+import { origin, Problem, sameCuisine } from "../values.js";
+import { recordApproval } from "../checkout/service.js";
 import { connect, type Call, type Emit } from "./client.js";
-import { interpret, type Usage } from "./provider.js";
+import { interpret, nextDecision } from "./provider.js";
+import { TurnBudget } from "./decisions.js";
+import { EvidenceLedger } from "./evidence.js";
+import { investigate, type Resolution } from "./investigate.js";
 import { find, projectOffer, type Option } from "./options.js";
 import { admit, kitchenFor, type Scope } from "./permission.js";
 import { tighten, IncompatibleLimits } from "../cart/limits.js";
@@ -23,18 +42,30 @@ type Preview = Extract<
   ReturnType<typeof tools.preview_order.output.parse>,
   { ok: true }
 >["data"];
-const turn = z.strictObject({
-  event_id: z.uuid(),
-  text: z.string().trim().min(1).max(1200),
-  prompt_id: z.uuid().optional(),
-});
-type Turn = z.output<typeof turn>;
-type Pending = { id: string } & (
-  | { kind: "confirm"; preview: Preview }
-  | { kind: "extra"; firstEvent: string; preview: Preview }
-  | { kind: "switch"; dish_id: string; quantity: number; version: string }
-  | { kind: "choice"; options: Option[]; version: string; limits: Limits }
-);
+type OfferTerms = Pick<
+  SelectionBinding,
+  "minSpice" | "maxSpice" | "cuisine" | "minRating"
+>;
+type OfferPrompt = {
+  id: string;
+  kind: "choice" | "switch";
+  options: Option[];
+  terms: OfferTerms;
+  limits: Limits;
+  version: string;
+  destinationRevision: string;
+  offer_id: string;
+  issued?: number;
+  expires?: number;
+};
+type Pending =
+  | OfferPrompt
+  | { id: string; kind: "confirm"; preview: Preview }
+  | { id: string; kind: "extra"; firstEvent: string; preview: Preview };
+const refresh = {
+  outcome: "stale",
+  text: "The offer expired or changed. Please refresh the options and choose again.",
+};
 type State = {
   events: string[];
   history: string[];
@@ -73,21 +104,58 @@ const explain: Record<string, string> = {
   CANCELLATION_UNAVAILABLE:
     "Preparation has already started. Cancellation is unavailable.",
 };
+function conditions(
+  scope: Scope,
+  filters?: import("./provider.js").Intent["filters"],
+): OfferTerms {
+  const target = targetFor(scope);
+  return {
+    minSpice: target.minSpice ?? filters?.min_spice_level,
+    maxSpice: filters?.max_spice_level,
+    cuisine: target.cuisine ?? filters?.cuisine,
+    minRating: filters?.min_rating,
+  };
+}
+function question(field: string) {
+  switch (field) {
+    case "dish":
+      return "Which dish would you like?";
+    case "restaurant":
+      return "Which restaurant do you mean?";
+    case "line":
+      return "Which cart item should I change?";
+    case "quantity":
+      return "How many portions would you like?";
+    case "budget":
+      return "What budget should I use for the whole cart?";
+    case "delivery":
+      return "What delivery limit should I use?";
+    case "diet":
+      return "Which diet should I apply?";
+    case "allergy":
+      return "Which ingredients must I exclude?";
+    case "negation":
+      return "What would you like me to leave out?";
+    default:
+      return "Which preference should I use to narrow the options?";
+  }
+}
 async function respond(
   p: WebPrincipal,
   event: Turn,
   state: State,
   call: Call,
   cart: Cart | null,
-  usage: (u: Usage) => void,
+  revision: string,
+  budget: TurnBudget,
+  report: (trace: Resolution["trace"]) => void,
 ) {
   const pending = state.pending;
-  if (
-    state.events.includes(event.event_id) ||
-    (pending?.kind === "extra" && pending.firstEvent === event.event_id)
-  )
-    return stale;
-  state.events = [...state.events.slice(-99), event.event_id];
+  const editCart = (
+    method: "add_to_cart" | "update_cart",
+    args: Record<string, unknown>,
+    binding?: SelectionBinding,
+  ) => dispatchEdit(p.owner, event, state, call, method, args, binding);
   async function review(c: Cart | null) {
     if (!c?.items.length)
       return { outcome: "empty", text: "Your cart is empty." };
@@ -101,13 +169,20 @@ async function respond(
         ". Would you like to place it?",
     };
   }
-  async function update(change: Record<string, unknown>) {
+  async function update(
+    change: Record<string, unknown>,
+    binding?: SelectionBinding,
+  ) {
     if (!cart) return clarify;
-    const { cart: next } = await call("update_cart", {
-      cart_id: cart.cart_id,
-      expected_revision: cart.revision,
-      change,
-    });
+    const { cart: next } = await editCart(
+      "update_cart",
+      {
+        cart_id: cart.cart_id,
+        expected_revision: cart.revision,
+        change,
+      },
+      binding,
+    );
     if (next?.items.length && !next.checkout_eligible)
       throw new Problem(next.blockers[0]);
     return review(next);
@@ -118,7 +193,7 @@ async function respond(
     if (!cart) return;
     const patch = tighten(cart.constraints, tighten(state.limits, limits));
     if (isDeepStrictEqual(patch, cart.constraints)) return;
-    const { cart: next } = await call("update_cart", {
+    const { cart: next } = await editCart("update_cart", {
       cart_id: cart.cart_id,
       expected_revision: cart.revision,
       change: { kind: "set_constraints", constraints: patch },
@@ -126,80 +201,269 @@ async function respond(
     cart = next;
     state.limits = {};
   }
-  async function add(dish_id: string, quantity: number, limits: Limits) {
-    if (!cart) state.limits = tighten(state.limits, limits);
+  async function stage(
+    options: Option[],
+    limits: Limits,
+    terms: OfferTerms,
+    kind: "choice" | "switch" = "choice",
+    parent?: OfferPrompt,
+  ) {
+    if (
+      revision !== (await destinationRevision(p.owner)) ||
+      (parent && revision !== parent.destinationRevision)
+    )
+      throw new Problem("QUOTE_CHANGED");
+    state.pending = {
+      id: randomUUID(),
+      kind,
+      options,
+      limits,
+      terms,
+      version: version(cart),
+      destinationRevision: revision,
+      offer_id: parent?.offer_id ?? randomUUID(),
+      issued: parent?.issued,
+      expires: parent?.expires,
+    };
+  }
+  async function switchPrompt(
+    o: Option,
+    limits: Limits,
+    terms: OfferTerms,
+    parent?: OfferPrompt,
+  ) {
+    if (!cart?.restaurant_id) return stale;
+    const current = await call("get_menu", {
+      restaurant_id: cart.restaurant_id,
+    });
+    await stage([o], limits, terms, "switch", parent);
+    return {
+      outcome: "switch",
+      text:
+        "Replace your cart from " +
+        current.restaurant.name +
+        " with " +
+        o.quantity +
+        " × " +
+        o.name +
+        " from " +
+        o.restaurant +
+        "?",
+    };
+  }
+  function bind(
+    o: Option,
+    terms: OfferTerms,
+    shown?: OfferPrompt,
+  ): SelectionBinding {
+    return {
+      destinationRevision: shown?.destinationRevision ?? revision,
+      prompt: shown?.id ?? event.event_id,
+      offer: shown?.offer_id,
+      dish_id: o.dish_id,
+      name: o.name,
+      restaurant_id: o.restaurant_id,
+      restaurant: o.restaurant,
+      spice: o.spice_level,
+      ...terms,
+    };
+  }
+  async function select(
+    o: Option,
+    limits: Limits,
+    terms: OfferTerms,
+    shown?: OfferPrompt,
+  ) {
     if (
       cart?.items.length &&
-      kitchenFor(dish_id) !== cart.restaurant_id &&
-      !isDeepStrictEqual(tighten(cart.constraints, limits), cart.constraints)
+      o.restaurant_id !== cart.restaurant_id &&
+      shown?.kind !== "switch"
+    )
+      return switchPrompt(o, limits, terms, shown);
+    const guard = shown
+      ? {
+          expected_selection: {
+            restaurant_id: o.restaurant_id,
+            restaurant_name: o.restaurant,
+            dish_id: o.dish_id,
+            dish_name: o.name,
+            quantity: o.quantity,
+            unit_price: o.price,
+            lines: o.lines,
+            basket_total: o.basket_total,
+            basket_minutes: o.minutes,
+            location_basis: o.location_basis,
+            offer_id: shown.offer_id,
+            expires_at: new Date(shown.expires!).toISOString(),
+            pending_constraints: limits,
+          },
+        }
+      : {};
+    const binding = bind(o, terms, shown);
+    if (!shown) await applyLimits(limits);
+    const item = { dish_id: o.dish_id, quantity: o.quantity };
+    const { cart: next } =
+      shown?.kind === "switch" && cart
+        ? await editCart(
+            "update_cart",
+            {
+              cart_id: cart.cart_id,
+              expected_revision: cart.revision,
+              change: { kind: "switch_restaurant", ...item },
+              ...guard,
+            },
+            binding,
+          )
+        : await editCart(
+            "add_to_cart",
+            {
+              ...item,
+              expected_cart: cart ? expected(cart) : null,
+              request_id: event.event_id,
+              ...(!cart && { initial_constraints: limits }),
+              ...guard,
+            },
+            binding,
+          );
+    state.limits = {};
+    return review(next);
+  }
+  async function accept(shown: OfferPrompt, o: Option) {
+    const menu = await call("get_menu", { restaurant_id: o.restaurant_id });
+    const r = menu.restaurant;
+    const dish = menu.dishes.find((d) => d.dish_id === o.dish_id);
+    const t = shown.terms;
+    const limits = tighten(cart?.constraints ?? {}, shown.limits);
+    if (
+      !dish ||
+      dish.name !== o.name ||
+      r.name !== o.restaurant ||
+      (t.cuisine && !sameCuisine(t.cuisine, r.cuisine)) ||
+      r.rating < (t.minRating ?? 0) ||
+      dish.spice_level < (t.minSpice ?? 0) ||
+      dish.spice_level > (t.maxSpice ?? 5)
+    )
+      return { ...refresh, code: "QUOTE_CHANGED" };
+    const quote = projectOffer(r, dish, o.quantity, limits, cart, menu);
+    if (!quote || revision !== (await destinationRevision(p.owner)))
+      return { ...refresh, code: "QUOTE_CHANGED" };
+    if (
+      shown.version !== version(cart) ||
+      revision !== shown.destinationRevision ||
+      !shown.expires ||
+      (await db.transaction(clock)) >= shown.expires ||
+      quote.price !== o.price ||
+      quote.spice_level !== o.spice_level ||
+      quote.location_basis !== o.location_basis ||
+      quote.basket_total !== o.basket_total ||
+      quote.minutes > o.minutes ||
+      !isDeepStrictEqual(quote.lines, o.lines)
     ) {
+      await stage(
+        [
+          {
+            ...quote,
+            alternative: o.alternative,
+            reasons: ["Updated basket terms"],
+            reference: randomUUID(),
+          },
+        ],
+        limits,
+        t,
+      );
       return {
-        outcome: "blocked",
-        text: "I can’t apply those limits to a restaurant switch yet. Your current cart is unchanged.",
+        outcome: "stale",
+        code: "QUOTE_CHANGED",
+        text: "The offer expired or changed. Please check the fresh terms and choose again.",
       };
     }
+    return select(o, limits, t, shown);
+  }
+  async function add(dish_id: string, quantity: number, limits: Limits) {
+    const restaurant_id = kitchenFor(dish_id);
+    if (!restaurant_id) throw new Problem("DISH_NOT_FOUND");
+    const menu = await call("get_menu", { restaurant_id });
+    const dish = menu.dishes.find((d) => d.dish_id === dish_id);
+    if (!dish) throw new Problem("DISH_NOT_FOUND");
+    if (cart?.items.length && restaurant_id !== cart.restaurant_id) {
+      const quote = projectOffer(
+        menu.restaurant,
+        dish,
+        quantity,
+        limits,
+        cart,
+        menu,
+      );
+      if (!quote)
+        return {
+          outcome: "unavailable",
+          text: "I couldn't verify a replacement within your limits. Your cart is unchanged.",
+        };
+      return switchPrompt(
+        {
+          ...quote,
+          alternative: false,
+          reference: randomUUID(),
+          reasons: ["Requested dish"],
+        },
+        limits,
+        {},
+      );
+    }
+    if (!cart) state.limits = tighten(state.limits, limits);
     await applyLimits(limits);
-    try {
-      const { cart: next } = await call("add_to_cart", {
+    const { cart: next } = await editCart(
+      "add_to_cart",
+      {
         dish_id,
         quantity,
         expected_cart: cart ? expected(cart) : null,
         request_id: event.event_id,
         ...(!cart && { initial_constraints: state.limits }),
-      });
-      state.limits = {};
-      return review(next);
-    } catch (e) {
-      if (!(e instanceof Problem && e.code === "RESTAURANT_SWITCH_REQUIRED"))
-        throw e;
-      state.pending = {
-        id: randomUUID(),
-        kind: "switch",
+      },
+      {
+        prompt: event.event_id,
+        destinationRevision: revision,
         dish_id,
-        quantity,
-        version: version(cart),
-      };
-      return {
-        outcome: "switch",
-        text:
-          "This is from another restaurant. Replace your current cart with " +
-          quantity +
-          " × " +
-          dish_id +
-          "?",
-      };
-    }
+        name: dish.name,
+        restaurant_id,
+        restaurant: menu.restaurant.name,
+        spice: dish.spice_level,
+      },
+    );
+    state.limits = {};
+    return review(next);
   }
   const text = event.text.toLowerCase().trim();
-  const choose = text.match(/^(?:choose|option|pick)\s+(\d+)$/);
-  const yes = /^(yes|yes please|confirm|place it)[.!]?$/.test(text);
-  if (yes || choose || /^(no|no thanks)[.!]?$/.test(text)) {
+  const reply = replyTo(text);
+  if (reply) {
+    const yes = reply.kind === "yes",
+      choose = reply.kind === "choice";
     if (!pending || pending.id !== event.prompt_id) return stale;
     if (!yes && !choose) {
       delete state.pending;
       return { outcome: "declined", text: "Okay, I left your cart as it was." };
     }
-    if (pending.kind === "choice") {
-      const option = choose && pending.options[Number(choose[1]) - 1];
+    if (pending.kind === "choice" || pending.kind === "switch") {
+      if (!pending.offer_id || !pending.options || !pending.terms) {
+        delete state.pending;
+        return refresh;
+      }
+      if (pending.kind === "switch" && !yes) return stale;
+      const option =
+        pending.kind === "switch"
+          ? pending.options[0]
+          : reply.kind === "choice" && pending.options[reply.index];
       if (!option)
         return {
           outcome: "clarify",
           text: "Which numbered option would you like?",
         };
       delete state.pending;
-      if (pending.version !== version(cart)) return stale;
-      return add(option.dish_id, option.quantity, pending.limits);
+      return accept(pending, option);
     }
-    if (!yes) return stale;
+    if (!yes || !("preview" in pending)) return stale;
     delete state.pending;
-    if (pending.kind === "switch") {
-      if (pending.version !== version(cart)) return stale;
-      return update({
-        kind: "switch_restaurant",
-        dish_id: pending.dish_id,
-        quantity: pending.quantity,
-      });
-    }
     const preview = pending.preview;
     if (pending.kind === "confirm" && preview.requires_additional_approval) {
       if (version(cart) !== version(preview.cart)) return stale;
@@ -218,11 +482,12 @@ async function respond(
       };
     }
     const confirmation_id = preview.confirmation_id;
-    if (pending.kind === "extra")
+    if (pending.kind === "extra") {
+      await markOrder(p.owner, event, state, "approving", confirmation_id);
       await recordApproval(p, confirmation_id, "genie");
-    // Keep the authorized reference across process or transport interruption.
+    }
     state.placing = confirmation_id;
-    await save(p, state);
+    await markOrder(p.owner, event, state, "placing", confirmation_id);
     try {
       const { order } = await call("place_order", { confirmation_id });
       delete state.placing;
@@ -237,16 +502,7 @@ async function respond(
         delete state.placing;
         throw e;
       }
-      const id = await winningOrderId(p, confirmation_id);
-      if (!id) throw e;
-      const { order } = await call("track_order", { order_id: id });
-      delete state.placing;
-      state.lastOrder = order.order_id;
-      return {
-        outcome: "recovered",
-        text: "I found your existing order.",
-        order,
-      };
+      throw e;
     }
   }
   delete state.pending;
@@ -356,33 +612,126 @@ async function respond(
   // This dispatcher owns command form, target and quantity. The provider can
   // propose reads, never upgrade its authority or rewrite a command.
   const command = scope.effect;
+  const history = state.history;
+  state.history = [...history.slice(-5), event.text];
+  const provider = process.env.GENIE_PROVIDER || "offline";
+  const exact = scope.target && /^D\d{4}$/.test(scope.target);
+  if ((command === "read" || command === "add") && exact && scope.target) {
+    const limits = tighten(
+      tighten(cart?.constraints ?? {}, state.limits),
+      scope.limits,
+    );
+    if (command === "add") return add(scope.target, scope.units, limits);
+    const restaurant_id = kitchenFor(scope.target);
+    if (!restaurant_id) return clarify;
+    const menu = await call("get_menu", { restaurant_id });
+    const dish = menu.dishes.find((d) => d.dish_id === scope.target);
+    const projected =
+      dish &&
+      projectOffer(menu.restaurant, dish, scope.units, limits, cart, menu);
+    if (!projected)
+      return {
+        outcome: "unavailable",
+        text: "I couldn’t verify this dish within your limits.",
+      };
+    await stage(
+      [
+        {
+          ...projected,
+          reference: randomUUID(),
+          alternative: false,
+          reasons: ["Requested dish"],
+        },
+      ],
+      limits,
+      conditions(scope),
+    );
+    return { outcome: "choice", text: "Would you like to choose this dish?" };
+  }
+  if (provider !== "offline" && ["read", "add", "swap"].includes(command)) {
+    const limits = tighten(
+      tighten(cart?.constraints ?? {}, state.limits),
+      scope.limits,
+    );
+    if (!cart && command === "add") state.limits = limits;
+    const binding = {
+      owner: p.owner,
+      turn: event.event_id,
+      version: version(cart),
+      scope,
+      destinationRevision: revision,
+    };
+    const result = await investigate({
+      binding,
+      cart,
+      text: event.text,
+      history,
+      limits: state.limits,
+      call,
+      budget,
+      ledger: new EvidenceLedger(binding),
+      provider: nextDecision,
+    });
+    report(result.trace);
+    if (revision !== (await destinationRevision(p.owner)))
+      throw new Problem("QUOTE_CHANGED");
+    if (result.kind === "stop") {
+      const absence =
+        result.reason === "proven_absence" || result.reason === "budget";
+      return {
+        outcome: absence ? "unavailable" : "error",
+        stop: result.reason,
+        text: absence
+          ? "No eligible match was verified within your limits. Would you like to try another search?"
+          : "I couldn't verify a selection. Your cart is unchanged.",
+      };
+    }
+    if (result.kind === "clarify") {
+      if (result.unresolved) state.unresolved = result.field;
+      return { outcome: "clarify", text: question(result.field) };
+    }
+    const option = result.offers[0];
+    if (result.mode === "swap") {
+      const original = cart?.items.find((i) => i.line_id === result.target);
+      if (
+        !original ||
+        !result.target ||
+        (scope.milder && result.originalSpice === undefined)
+      )
+        return clarify;
+      await applyLimits(scope.limits);
+      return update(
+        { kind: "swap_item", line_id: result.target, dish_id: option.dish_id },
+        {
+          ...bind(option, conditions(scope)),
+          ...(scope.milder && {
+            milderThan: {
+              dish_id: original.dish_id,
+              spice: result.originalSpice!,
+            },
+          }),
+        },
+      );
+    }
+    if (result.mode === "add") return select(option, limits, conditions(scope));
+    await stage(result.offers, limits, conditions(scope));
+    return option.alternative
+      ? {
+          outcome: "unavailable",
+          text: "I couldn’t verify the original request. Which alternative would you like?",
+        }
+      : { outcome: "choice", text: "Which of these dishes would you like?" };
+  }
   let plan: import("./provider.js").Intent;
   if (command === "read" || command === "add") {
-    plan = await interpret(event.text, cart, state.history, usage);
+    plan = interpret(event.text, cart);
     const target = targetFor(scope);
     if (
       plan.action === "clarify" &&
-      (process.env.GENIE_PROVIDER || "offline") === "offline" &&
       (target.dish || target.venue || target.cuisine || target.minSpice)
     )
       plan = { action: "find" };
-    if (!["find", "add", "clarify", "refuse"].includes(plan.action))
-      return clarify;
-    const interpreted = tighten(
-      plan.filters?.constraints ?? {},
-      plan.limits ?? {},
-    );
-    const merged = tighten(scope.limits, interpreted);
-    if (
-      !isDeepStrictEqual(merged, scope.limits) &&
-      process.env.GENIE_PROVIDER === "openai-compatible"
-    ) {
-      state.unresolved = "restriction";
-      return {
-        outcome: "clarify",
-        text: "Which order restrictions should I apply?",
-      };
-    }
+    if (!["find", "clarify", "refuse"].includes(plan.action)) return clarify;
     plan = { ...plan, quantity: scope.units, limits: scope.limits };
   } else {
     plan = {
@@ -392,7 +741,6 @@ async function respond(
       quantity: scope.units,
     };
   }
-  state.history = [...state.history.slice(-5), event.text];
   if (plan.action === "clarify") return clarify;
   if (plan.action === "refuse")
     return {
@@ -400,20 +748,12 @@ async function respond(
       text: "I cannot verify a safe match for that request.",
     };
   if (plan.action === "track" || plan.action === "cancel") {
-    if (state.placing) {
-      const id = await winningOrderId(p, state.placing);
-      if (!id)
-        return {
-          outcome: "error",
-          text: "I cannot verify that order yet. Please check again.",
-        };
-      state.lastOrder = id;
-      delete state.placing;
-    }
     const order_id = text.match(/[\da-f-]{36}/)?.[0] ?? state.lastOrder;
     if (!order_id)
       return { outcome: "clarify", text: "Which order ID should I use?" };
     if (plan.action === "cancel" && !/^cancel\b/i.test(text)) return clarify;
+    if (plan.action === "cancel")
+      await markOrder(p.owner, event, state, "cancelling", order_id);
     const { order } = await call(
       plan.action === "track" ? "track_order" : "cancel_order",
       { order_id },
@@ -514,32 +854,25 @@ async function respond(
         text: "I could not find a matching swap at this restaurant.",
       };
     await applyLimits(plan.limits ?? {});
-    return update({ kind: "swap_item", line_id, dish_id: replacement.dish_id });
+    return update(
+      { kind: "swap_item", line_id, dish_id: replacement.dish_id },
+      {
+        destinationRevision: revision,
+        prompt: event.event_id,
+        dish_id: replacement.dish_id,
+        name: replacement.name,
+        restaurant: menu.restaurant.name,
+        restaurant_id: menu.restaurant.restaurant_id,
+        spice: replacement.spice_level,
+        ...(milder && { milderThan: { dish_id, spice: current.spice_level } }),
+      },
+    );
   }
   const limits = tighten(
     tighten(cart?.constraints ?? {}, state.limits),
     scope.limits,
   );
   if (!cart && command === "add") state.limits = limits;
-  if (plan.action === "add") {
-    if (!scope.target || plan.dish_id !== scope.target) return clarify;
-    if (command === "add") return add(scope.target, scope.units, limits);
-    const restaurant_id = kitchenFor(scope.target);
-    if (!restaurant_id) return clarify;
-    const { restaurant, dishes } = await call("get_menu", { restaurant_id });
-    const dish = dishes.find((d) => d.dish_id === scope.target);
-    if (!dish?.eta || dish.blockers.length) return clarify;
-    return {
-      outcome: "browse",
-      text:
-        dish.name +
-        " at " +
-        restaurant.name +
-        " costs ₹" +
-        dish.price +
-        " per item.",
-    };
-  }
   if (plan.action !== "find") return clarify;
   if (scope.restaurant) plan.restaurant = scope.restaurant;
   if (scope.target) {
@@ -571,15 +904,9 @@ async function respond(
         options?.length === 1 &&
         match.name.toLowerCase() === scope.target))
   )
-    return add(match.dish_id, match.quantity, limits);
+    return select(match, limits, conditions(scope, plan.filters));
   if (options?.length)
-    state.pending = {
-      kind: "choice",
-      id: randomUUID(),
-      options,
-      limits,
-      version: version(cart),
-    };
+    await stage(options, limits, conditions(scope, plan.filters));
   if (match)
     return { outcome: "choice", text: "Which of these dishes would you like?" };
   return {
@@ -593,11 +920,72 @@ async function respond(
         : "Would you like to try a different dish?"),
   };
 }
-async function save(p: WebPrincipal, state: State) {
-  await db.execute(
-    sql`insert into conversations(owner,state) values(${p.owner},${JSON.stringify(state)}) on conflict(owner) do update set state=excluded.state,updated=now()`,
-  );
+type Receipt = NonNullable<Awaited<ReturnType<typeof receipt>>>;
+const uncertain = {
+  outcome: "uncertain",
+  text: "I can’t verify the earlier action. Check the current cart and order status before making a new request.",
+};
+async function recover(
+  owner: string,
+  state: State,
+  call: Call,
+  row: Receipt,
+  live: boolean,
+) {
+  let settled = true;
+  let reply: Record<string, unknown> & { text: string } = uncertain;
+  if (row.operation) {
+    const proof = await resolveEdit(owner, row.operation);
+    settled = proof.status !== "unresolved";
+    if (proof.status === "committed") {
+      const previous = proof.result;
+      const current = (await call("view_cart")).cart;
+      const line = current?.items.find((l) => l.dish_id === previous.dish_id);
+      reply = {
+        outcome: "recovered",
+        text: "I verified the earlier cart edit. The current cart may have changed.",
+        recovery: {
+          previous,
+          current: {
+            id: current?.cart_id ?? null,
+            revision: current?.revision ?? null,
+            quantity: line?.quantity ?? null,
+            total: current?.total ?? null,
+          },
+        },
+      };
+    }
+  } else if (row.confirmation && row.phase !== "approving") {
+    const status = await placementState(owner, row.confirmation);
+    settled = status.kind !== "unknown";
+    if (status.kind === "won") {
+      const { order } = await call("track_order", { order_id: status.id });
+      if (live) state.lastOrder = status.id;
+      reply = {
+        outcome: "recovered",
+        order,
+        text: "I found the order for that confirmation.",
+      };
+    } else if (status.kind === "closed") {
+      reply = {
+        outcome: "stale",
+        text: "That preview can no longer place an order. Review your current cart before continuing.",
+      };
+    }
+    if (live && settled) delete state.placing;
+  } else if (row.cancellation) {
+    const { order } = await call("track_order", { order_id: row.cancellation });
+    settled = !order.cancellable;
+    reply = {
+      outcome: settled ? "status" : "uncertain",
+      order,
+      text: "Current order status: " + order.status.replaceAll("_", " "),
+    };
+  } else if (!live) return stale;
+  if (live && settled) await saveTurn(owner, row.event_id, state);
+  return reply;
 }
+
 // Serialize turns per owner in this single-process app. Commerce retains its own cross-client locks.
 const queues = new Map<string, Promise<void>>();
 async function handle(p: WebPrincipal, event: Turn, emit: Emit) {
@@ -607,11 +995,87 @@ async function handle(p: WebPrincipal, event: Turn, emit: Emit) {
     )
   ).rows;
   const state: State = row?.state ?? { events: [], history: [], limits: {} };
-  const session = await connect(p.owner, emit);
-  let cart: Cart | null = null,
-    usage: Usage | undefined;
+  const pending = await receipt(p.owner);
+  // Even an event used solely to observe an earlier outcome is spent. A transport
+  // replay after recovery must not reinterpret it against a newly editable cart.
+  const claimed = await claimTurn(p.owner, event, !!pending || !!state.placing);
+  const budget = new TurnBudget();
+  const session = await connect(p.owner, emit, budget);
+  let trace: Resolution["trace"] | undefined;
   try {
-    cart = (await session.call("view_cart")).cart;
+    const send = async <T extends { text: string }>(reply: T, show = false) => {
+      const cart = (await session.call("view_cart")).cart;
+      const pending = show ? state.pending : undefined;
+      const prompt = pending
+        ? { kind: pending.kind, id: pending.id }
+        : undefined;
+      const preview =
+        pending && "preview" in pending ? pending.preview : undefined;
+      const offer = pending && "offer_id" in pending ? pending : undefined;
+      const options = offer?.options;
+      const terms = offer && {
+        offer_id: offer.offer_id,
+        limits: offer.limits,
+        activation: offer.expires ? "active" : "pending",
+        expires_at: offer.expires
+          ? new Date(offer.expires).toISOString()
+          : undefined,
+      };
+      for (const word of reply.text.match(/\S+\s*/g) ?? [])
+        emit({ type: "text", text: word });
+      const { usage, ...investigation } = trace ?? {
+        usage: null,
+        attempts: 0,
+        reads: 0,
+        corrections: 0,
+      };
+      emit({
+        type: "done",
+        ...reply,
+        cart,
+        preview,
+        prompt,
+        options,
+        usage,
+        ...terms,
+        investigation: { ...investigation, calls: budget.calls },
+      });
+    };
+    if (pending)
+      return await send(
+        await recover(p.owner, state, session.call, pending, true),
+      );
+    if (state.placing) {
+      // A previous installation could have saved an interrupted placement without an event row.
+      const status = await placementState(p.owner, state.placing);
+      if (status.kind === "unknown") return await send(uncertain);
+      delete state.placing;
+      if (status.kind === "won") state.lastOrder = status.id;
+      await db.execute(
+        sql`update conversations set state=${JSON.stringify(state)} where owner=${p.owner}`,
+      );
+      return await send(
+        status.kind === "won"
+          ? {
+              outcome: "recovered",
+              order: (
+                await session.call("track_order", { order_id: status.id })
+              ).order,
+              text: "I found the earlier order.",
+            }
+          : stale,
+      );
+    }
+    if (!claimed) {
+      const prior = await receipt(p.owner, event);
+      return await send(
+        prior
+          ? await recover(p.owner, state, session.call, prior, false)
+          : stale,
+      );
+    }
+    const revision = await destinationRevision(p.owner);
+    const cart = (await session.call("view_cart")).cart;
     let reply;
     try {
       reply = await respond(
@@ -620,59 +1084,87 @@ async function handle(p: WebPrincipal, event: Turn, emit: Emit) {
         state,
         session.call,
         cart,
-        (u) => (usage = u),
+        revision,
+        budget,
+        (t) => {
+          trace = t;
+        },
       );
     } catch (err) {
+      const action = await receipt(p.owner, event);
+      if (action && action.phase !== "claimed") {
+        if (!(err instanceof Problem) || err.code === "ALREADY_PLACED")
+          return await send(
+            await recover(p.owner, state, session.call, action, true),
+          );
+        if (action.operation) {
+          const proof = await resolveEdit(p.owner, action.operation);
+          if (proof.status === "unresolved") return await send(uncertain);
+        }
+      }
       reply =
-        err instanceof IncompatibleLimits
-          ? {
-              outcome: "clarify",
-              text: "Which " + err.field + " limit should apply?",
-            }
-          : err instanceof Problem
+        err instanceof Problem &&
+        err.code === "QUOTE_CHANGED" &&
+        !action?.confirmation
+          ? { ...refresh, code: err.code }
+          : err instanceof IncompatibleLimits
             ? {
-                outcome: "blocked",
-                code: err.code,
-                text: explain[err.code] ?? err.message,
+                outcome: "clarify",
+                text: "Which " + err.field + " limit should apply?",
               }
-            : {
-                outcome: "error",
-                text: "I could not complete this request. Check your cart and order status before retrying.",
-              };
+            : err instanceof Problem
+              ? {
+                  outcome: "blocked",
+                  code: err.code,
+                  text: explain[err.code] ?? err.message,
+                }
+              : {
+                  outcome: "error",
+                  text: "I could not complete this request. Check your cart and order status before retrying.",
+                };
     }
-    cart = (await session.call("view_cart")).cart;
-    await save(p, state);
-    const pending = state.pending;
-    const prompt = pending ? { kind: pending.kind, id: pending.id } : undefined;
-    const preview =
-      pending && "preview" in pending ? pending.preview : undefined;
-    const options = pending?.kind === "choice" ? pending.options : undefined;
-    for (const word of reply.text.match(/\S+\s*/g) ?? [])
-      emit({ type: "text", text: word });
-    emit({ type: "done", ...reply, cart, preview, prompt, options, usage });
+    await saveTurn(p.owner, event.event_id, state);
+    await send(reply, true);
   } finally {
     await session.close();
   }
 }
+async function serialized<T>(owner: string, fn: () => Promise<T>) {
+  const work = (queues.get(owner) ?? Promise.resolve()).then(fn);
+  const tail = work.then(
+    () => {},
+    () => {},
+  );
+  queues.set(owner, tail);
+  try {
+    return await work;
+  } finally {
+    if (queues.get(owner) === tail) queues.delete(owner);
+  }
+}
 export const chat = Router();
+const display = z.strictObject({ offer_id: z.uuid(), prompt_id: z.uuid() });
+chat.post("/offers/display", async (req, res) => {
+  if (req.headers.origin !== origin) return res.sendStatus(403);
+  const p = await web(req);
+  const { offer_id, prompt_id } = display.parse(req.body);
+  res.json(
+    await serialized(p.owner, () => acknowledge(p.owner, offer_id, prompt_id)),
+  );
+});
 chat.post("/", async (req, res) => {
   if (req.headers.origin !== origin) return res.sendStatus(403);
   const p = await web(req),
     event = turn.parse(req.body);
+  await checkVersion(p.owner, req.get("X-Genie-Version"));
   res.type("application/x-ndjson");
   const emit: Emit = (data) => res.write(JSON.stringify(data) + "\n");
-  const prior = queues.get(p.owner) ?? Promise.resolve();
-  const work = prior
-    .then(() => handle(p, event, emit))
-    .catch(() => {
-      emit({
-        type: "done",
-        outcome: "error",
-        text: "Please refresh to check the latest state.",
-      });
+  await serialized(p.owner, () => handle(p, event, emit)).catch(() => {
+    emit({
+      type: "done",
+      outcome: "error",
+      text: "Please refresh to check the latest state.",
     });
-  queues.set(p.owner, work);
-  await work;
-  if (queues.get(p.owner) === work) queues.delete(p.owner);
+  });
   res.end();
 });

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { isDeepStrictEqual } from "node:util";
 import { constraints, type Limits } from "../catalogue/service.js";
-import { fail, label, money } from "../values.js";
+import { fail, label, money, sameCuisine } from "../values.js";
 import { tighten, IncompatibleLimits } from "./limits.js";
 import type { Cart, loadKitchen } from "./policy.js";
 
@@ -108,7 +108,7 @@ export function checkSelection(
     (b.spice !== undefined && b.spice !== dish.spice_level) ||
     dish.spice_level < (b.minSpice ?? 0) ||
     dish.spice_level > (b.maxSpice ?? 5) ||
-    (b.cuisine !== undefined && b.cuisine !== r.cuisine) ||
+    (b.cuisine !== undefined && !sameCuisine(b.cuisine, r.cuisine)) ||
     r.rating < (b.minRating ?? 0)
   )
     fail("QUOTE_CHANGED");

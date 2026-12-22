@@ -4,7 +4,31 @@ import type { Order } from "../../server/orders/lifecycle.js";
 import type { Option } from "../../server/genie/options.js";
 import { Cart } from "./Cart.js";
 import { api } from "./api.js";
+import type { Limits } from "../../server/catalogue/service.js";
+function restrictions(l: Limits) {
+  const d = l.delivery;
+  return [
+    l.diet,
+    l.exclude_allergens?.length
+      ? "Excludes " + l.exclude_allergens.join(", ")
+      : undefined,
+    l.budget &&
+      "Budget " +
+        (l.budget.operator === "lt" ? "under" : "up to") +
+        " ₹" +
+        l.budget.amount,
+    d &&
+      (d.kind === "max_duration"
+        ? (d.operator === "lt" ? "Under " : "Within ") + d.minutes + " min"
+        : (d.operator === "lt" ? "Before " : "By ") +
+          new Date(d.at).toLocaleString()),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
 type Reply = {
+  offer_id?: string;
+  limits?: Limits;
   text: string;
   trace: string[];
   user: string;
@@ -28,6 +52,46 @@ export function Chat() {
   const serial = useRef(0),
     bottom = useRef<HTMLDivElement>(null),
     pending = messages.at(-1);
+  const [display, setDisplay] = useState<{ id: string; ok: boolean }>();
+  useEffect(() => {
+    if (
+      busy ||
+      !pending?.offer_id ||
+      !pending.prompt ||
+      !pending.options?.length
+    )
+      return;
+    const id = pending.prompt.id,
+      offer_id = pending.offer_id;
+    let live = true;
+    let timer: number | undefined;
+    const frame = requestAnimationFrame(() => {
+      void api<{ expires_at: string }>("chat/offers/display", {
+        offer_id,
+        prompt_id: id,
+      })
+        .then(({ expires_at }) => {
+          if (!live) return;
+          const left = Date.parse(expires_at) - Date.now();
+          setDisplay({ id, ok: left > 0 });
+          if (left > 0)
+            timer = window.setTimeout(
+              () => setDisplay({ id, ok: false }),
+              left,
+            );
+        })
+        .catch(() => {
+          if (live) setDisplay({ id, ok: false });
+        });
+    });
+    return () => {
+      live = false;
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
+  }, [pending, busy]);
+  const locked =
+    !!pending?.offer_id && !(display?.id === pending.prompt?.id && display?.ok);
   useEffect(() => {
     if (busy) return;
     async function refresh() {
@@ -58,6 +122,11 @@ export function Chat() {
   }, [messages]);
   async function send(text: string) {
     if (busy || !text.trim()) return;
+    if (
+      locked &&
+      /^(?:yes|confirm|place it|choose|option|pick)\b/i.test(text.trim())
+    )
+      return;
     serial.current++;
     setBusy(true);
     setInput("");
@@ -67,7 +136,7 @@ export function Chat() {
     try {
       const r = await fetch("/api/chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-Genie-Version": "2" },
         body: JSON.stringify({
           event_id: crypto.randomUUID(),
           text,
@@ -153,22 +222,50 @@ export function Chat() {
                 <div className="reply">
                   {m.text || "Checking your request…"}
                 </div>
-                {m.options?.map((o, n) => (
-                  <button
-                    key={o.dish_id}
-                    disabled={!active}
-                    className="option"
-                    onClick={() => send("choose " + (n + 1))}
-                  >
-                    <b>
-                      {n + 1}. {o.quantity} × {o.name} · ₹{o.total}
-                    </b>
-                    <small>
-                      {o.restaurant} · {o.approximate ? "approx. " : ""}
-                      {o.minutes} min · ₹{o.price} each
-                    </small>
-                  </button>
-                ))}
+                {m.limits && <small>{restrictions(m.limits)}</small>}
+                {m.options?.map((o, n) => {
+                  const summary = (
+                    <>
+                      <b>
+                        {m.prompt?.kind === "choice" && n + 1 + ". "}
+                        {o.quantity} × {o.name} · ₹{o.total}
+                      </b>
+                      <small>
+                        {o.restaurant} · ₹{o.price} each
+                      </small>
+                      <strong>
+                        Basket ₹{o.basket_total} ·{" "}
+                        {o.approximate ? "approx. " : ""}
+                        {o.minutes} min
+                      </strong>
+                      <small>
+                        {o.alternative ? "Alternative · " : ""}
+                        {o.reasons.join(" · ")}
+                      </small>
+                    </>
+                  );
+                  return m.prompt?.kind === "switch" ? (
+                    <div key={o.dish_id} className="option">
+                      {summary}
+                    </div>
+                  ) : (
+                    <button
+                      key={o.dish_id}
+                      disabled={!active || locked}
+                      className="option"
+                      onClick={() => send("choose " + (n + 1))}
+                    >
+                      {summary}
+                    </button>
+                  );
+                })}
+                {active && locked && (
+                  <small role="status">
+                    {display?.id === m.prompt?.id
+                      ? "Offer unavailable. Ask again to refresh the options."
+                      : "Checking this offer…"}
+                  </small>
+                )}
                 {m.preview && m.address && (
                   <section className="review">
                     <Cart cart={m.preview.cart} />
@@ -180,7 +277,7 @@ export function Chat() {
                   m.prompt.kind !== "choice" &&
                   (!m.preview || m.address) && (
                     <div className="actions">
-                      <button onClick={() => send("yes")}>
+                      <button disabled={locked} onClick={() => send("yes")}>
                         {m.prompt.kind === "switch"
                           ? "Yes, replace cart"
                           : m.prompt.kind === "extra"

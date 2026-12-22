@@ -2,7 +2,7 @@ import type { Call } from "./client.js";
 import type { Intent } from "./provider.js";
 import { normalize, type Limits } from "../catalogue/service.js";
 import { compare, passesDelivery } from "../catalogue/eta.js";
-import { paise } from "../values.js";
+import { paise, sameCuisine } from "../values.js";
 import type { Cart } from "../cart/policy.js";
 import type { tools } from "../mcp/tools.js";
 import { relevance, targetFor } from "./relevance.js";
@@ -204,7 +204,7 @@ export async function find(
       const venue = menu?.restaurant ?? r;
       if (
         venue.name !== r.name ||
-        venue.cuisine !== r.cuisine ||
+        !sameCuisine(venue.cuisine, r.cuisine) ||
         venue.rating < (plan.filters?.min_rating ?? 0)
       )
         continue;
