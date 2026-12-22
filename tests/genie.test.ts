@@ -466,3 +466,90 @@ test("offers show basket totals and enforce the cap after existing lines", async
   ).toBe(false);
   expect(tight.cart.total).toBe(272);
 });
+
+test.each(["offline", "openai-compatible"])(
+  "portions, option counts and clarification stay separate via signed-in %s",
+  async (policy) => {
+    const { turn, counts } = await setup();
+    const fake = createServer(async (req, res) => {
+      for await (const _ of req) {
+      }
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      const action = {
+        action: "find",
+        quantity: 1,
+        filters: { query: "Kadai Paneer" },
+      };
+      res.end(
+        "data: " +
+          JSON.stringify({
+            choices: [
+              {
+                delta: {
+                  tool_calls: [
+                    {
+                      index: 0,
+                      function: {
+                        name: "plan_order",
+                        arguments: JSON.stringify(action),
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+          }) +
+          "\n\ndata: [DONE]\n\n",
+      );
+    });
+    fake.listen(0, "127.0.0.1");
+    await once(fake, "listening");
+    process.env.GENIE_PROVIDER = policy;
+    process.env.GENIE_ENDPOINT =
+      "http://127.0.0.1:" +
+      (fake.address() as import("node:net").AddressInfo).port;
+    process.env.GENIE_MODEL = "fixture";
+    try {
+      const blocked = await turn("show 2 portions of Kadai Paneer under 300");
+      expect(blocked.cart).toBeNull();
+      expect(blocked.options ?? []).toEqual([]);
+      const list = await turn("show 2 options for Kadai Paneer under 300");
+      expect(list.options).toHaveLength(2);
+      expect(
+        list.options.every(
+          (o: any) => o.quantity === 1 && o.basket_total < 300,
+        ),
+      ).toBe(true);
+      const ambiguous = await turn("show 2 Kadai Paneer under 600");
+      expect(ambiguous.outcome).toBe("clarify");
+      expect(ambiguous.text).toMatch(/portions.*options/i);
+      expect(ambiguous.options).toBeUndefined();
+      expect(ambiguous.trace).toEqual(["view_cart", "view_cart"]);
+      const answer = await turn("portions");
+      expect(answer.options.length).toBeGreaterThan(0);
+      expect(
+        answer.options.every(
+          (o: any) =>
+            o.quantity === 2 &&
+            o.basket_total === 2 * o.price &&
+            o.basket_total < 600,
+        ),
+      ).toBe(true);
+      const both = await turn(
+        "show 1 option for two portions of Kadai Paneer under 600",
+      );
+      expect(both.options).toHaveLength(1);
+      expect(both.options[0].quantity).toBe(2);
+      await turn("show 2 Kadai Paneer under 300");
+      expect((await turn("options")).options).toHaveLength(2);
+      expect((await turn("show Kadai Paneer for 2 people")).outcome).toBe(
+        "clarify",
+      );
+      expect((await counts()).orders).toBe(0);
+    } finally {
+      fake.close();
+      process.env.GENIE_PROVIDER = "offline";
+    }
+  },
+  18000,
+);

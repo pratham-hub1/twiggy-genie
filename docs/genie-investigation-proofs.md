@@ -32,6 +32,8 @@ If the model alone flags an uncertain restriction, the trusted scope becomes rea
 
 Let C be the subtotal retained by an edit, B the explicit cap, q a positive added quantity and p the candidate unit price, all money in paise. For an increment, C includes the existing line. For absolute replacement, C excludes the old line. For a restaurant switch C = 0. Define δ = 1 for strict and 0 for inclusive.
 
+Let k be the requested number of options, capped at three. For each candidate compute the projected total with q portions and reject any limit violation before presenting at most k verified candidates. Any subset of those candidates still satisfies the same per-candidate predicate. Changing k cannot reduce q or make an unaffordable item eligible. With C = 0, q = 2 and p = ₹272, ₹544 fails a strict ₹300 cap even for k = 1. With q = 1 and k = 2, two separate ₹272 choices can each qualify. An ambiguous count binds neither field until the customer clarifies. This implication assumes the trusted parser recognizes the count and the reply retains the original restrictions.
+
 ```text
 C + qp < B  iff  C + qp ≤ B − 1
 C + qp ≤ B − δ  iff  p ≤ floor((B − δ − C)/q).

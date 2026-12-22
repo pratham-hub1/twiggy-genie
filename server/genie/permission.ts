@@ -19,6 +19,9 @@ const counts = new Map(
     four: 4,
     five: 5,
     six: 6,
+    seven: 7,
+    eight: 8,
+    nine: 9,
     ten: 10,
   }),
 );
@@ -37,6 +40,9 @@ export type Scope = {
     | "cancel";
   target?: string;
   units: number;
+  optionCount?: number;
+  ambiguousCount?: number;
+  askQuantity?: boolean;
   delegated: boolean;
   restaurant?: string;
   replacement?: string;
@@ -169,6 +175,53 @@ function extract(text: string, scope: Scope, now: number) {
     .trim();
 }
 
+// A result limit never changes the quantity used for basket arithmetic.
+function readCounts(cleaned: string, scope: Scope) {
+  const number = "(\\d+|" + [...counts.keys()].join("|") + ")";
+  const choices = new RegExp(
+    "\\b" + number + " (?:options?|choices?|suggestions?|alternatives?)\\b",
+    "g",
+  );
+  const portions = new RegExp(
+    "\\b" + number + " (?:portions?|servings?|plates?|units?)\\b",
+    "g",
+  );
+  const requested = [...cleaned.matchAll(choices)];
+  const portionsRequested = [...cleaned.matchAll(portions)];
+  const serving = cleaned.match(new RegExp("\\bfor " + number + "$"));
+  if (requested.length) scope.optionCount = count(requested[0][1]);
+  if (portionsRequested.length) scope.units = count(portionsRequested[0][1]);
+  if (serving) scope.units = count(serving[1]);
+  if (
+    requested.length > 1 ||
+    portionsRequested.length + Number(!!serving) > 1 ||
+    scope.units < 1 ||
+    scope.units > 100 ||
+    (scope.optionCount ?? 1) < 1 ||
+    (/\b(?:people|diners|persons|guests|adults|kids)\b/.test(cleaned) &&
+      !portionsRequested.length)
+  )
+    scope.askQuantity = true;
+  const browse = cleaned.match(
+    /^(?:show|suggest|recommend|compare|browse|find|list)(?: me)? (.+)$/,
+  );
+  if (!browse) return;
+  const bare = browse[1].match(new RegExp("^" + number + "\\b"));
+  if (bare && !requested.length && !portionsRequested.length) {
+    const n = count(bare[1]);
+    if (n < 1 || n > 100 || serving) scope.askQuantity = true;
+    else scope.ambiguousCount = n;
+  }
+  const food = browse[1]
+    .replace(choices, "")
+    .replace(portions, "")
+    .replace(new RegExp("\\bfor " + number + "$"), "")
+    .replace(new RegExp("^" + number + "\\b"), "")
+    .replace(/^(?:\s*(?:of|for)\b)*\s*/, "")
+    .trim();
+  if (knownNames.has(food)) scope.target = food;
+}
+
 export function admit(
   text: string,
   cart: Cart | null,
@@ -189,10 +242,12 @@ export function admit(
     .trim();
   const named = cleaned.match(/\bd\d{4}\b/g);
   if (named?.length === 1) scope.target = named[0].toUpperCase();
-  const serving = cleaned.match(/\bfor (\d+|one|two|three|four|five|six|ten)$/);
-  if (serving) scope.units = count(serving[1]);
+  readCounts(cleaned, scope);
   if (
     scope.unresolved ||
+    scope.askQuantity ||
+    scope.ambiguousCount ||
+    scope.optionCount ||
     /["“”‘’`?;]|(?:^|\s)'|\b(?:never|not|don['’]t|unless|if|except|instead|ignore|then|but|show|compare|browse|suggest)\b/i.test(
       raw,
     )
@@ -263,10 +318,16 @@ export function admit(
     return action("swap", swap[1]);
   }
   const order = cleaned.match(
-    /^(?:order|add|get me) (?:(\d+|one|two|three|four|five|six|ten) )?(.+)$/,
+    /^(?:order|add|get me) (?:(\d+|one|two|three|four|five|six|seven|eight|nine|ten) (?:\b(?:portions?|servings?|plates?|units?) (?:of )?)?)?(.+)$/,
   );
   if (!order) return scope;
-  if (order[1] && serving) return scope;
+  if (
+    order[1] &&
+    /\bfor (?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)$/.test(
+      cleaned,
+    )
+  )
+    return scope;
   if (order[1]) scope.units = count(order[1]);
   let food = order[2]
     .replace(/ for (?:the office|\d+|one|two|three|four|five|six|ten)$/, "")

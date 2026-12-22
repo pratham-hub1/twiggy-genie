@@ -119,3 +119,39 @@ test("sentence punctuation is distinct from malformed money", () => {
     300.5,
   );
 });
+
+test("browse counts separate portions from result count and preserve restrictions", () => {
+  for (const [text, units, options] of [
+    ["show 2 portions of Kadai Paneer", 2, undefined],
+    ["show me two options for Kadai Paneer", 1, 2],
+    ["suggest 2 choices for three servings of Kadai Paneer", 3, 2],
+    ["show 1 option for Kadai Paneer for two", 2, 1],
+    ["show Kadai Paneer for two", 2, undefined],
+    ["show Kadai Paneer for 2 people", 1, undefined],
+  ] as const) {
+    const s = admit(text + " under 600 without dairy", null);
+    expect([
+      s.effect,
+      s.units,
+      s.optionCount,
+      s.limits.budget?.amount,
+      s.limits.exclude_allergens,
+    ]).toEqual(["read", units, options, 600, ["dairy"]]);
+  }
+  for (const text of [
+    "show two Kadai Paneer",
+    "show me 2 Kadai Paneer",
+    "compare 2 Kadai Paneer",
+    "suggest 2 Kadai Paneer",
+  ]) {
+    expect(admit(text, null).ambiguousCount).toBe(2);
+  }
+  expect(
+    admit("show 2 portions of Kadai Paneer without sesame", null).unresolved,
+  ).toBe("allergy");
+  expect(
+    admit("order 2 portions of Kadai Paneer under 600", null),
+  ).toMatchObject({ effect: "add", units: 2, target: "kadai paneer" });
+  expect(admit("order 2 Kadai Paneer", null).units).toBe(2);
+  expect(admit("chicken biryani for two", null).units).toBe(2);
+});

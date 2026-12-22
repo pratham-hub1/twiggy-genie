@@ -10,7 +10,7 @@ import { recordApproval, winningOrderId } from "../checkout/service.js";
 import { connect, type Call, type Emit } from "./client.js";
 import { interpret, type Usage } from "./provider.js";
 import { find, projectOffer, type Option } from "./options.js";
-import { admit, kitchenFor } from "./permission.js";
+import { admit, kitchenFor, type Scope } from "./permission.js";
 import { tighten, IncompatibleLimits } from "../cart/limits.js";
 import { isDeepStrictEqual } from "node:util";
 import { normalize } from "../catalogue/service.js";
@@ -41,6 +41,7 @@ type State = {
   unresolved?: string;
   missingAllergens?: string[];
   heldLimits?: Limits;
+  countPrompt?: { text: string; scope: Scope };
   pending?: Pending;
   lastOrder?: string;
   placing?: string;
@@ -248,6 +249,8 @@ async function respond(
     }
   }
   delete state.pending;
+  const countPrompt = state.countPrompt;
+  delete state.countPrompt;
   if (/^(abandon|forget) (this |the )?request$/.test(text)) {
     delete state.unresolved;
     delete state.missingAllergens;
@@ -258,7 +261,18 @@ async function respond(
       text: "I’ve dropped this request. Your cart is unchanged.",
     };
   }
-  const scope = admit(event.text, cart);
+  let scope = admit(event.text, cart);
+  if (
+    countPrompt?.scope.ambiguousCount &&
+    /^(?:portions?|servings?|options?|choices?)[.!]?$/.test(text)
+  ) {
+    scope = countPrompt.scope;
+    const count = scope.ambiguousCount!;
+    if (/^(options?|choices?)/.test(text)) scope.optionCount = count;
+    else scope.units = count;
+    delete scope.ambiguousCount;
+    event = { ...event, text: countPrompt.text };
+  }
   if (scope.unresolved) {
     state.unresolved = scope.unresolved;
     state.missingAllergens = [
@@ -319,6 +333,23 @@ async function respond(
       text:
         reminder +
         " Can you clarify the restriction or say “abandon this request”?",
+    };
+  }
+  if (scope.askQuantity)
+    return {
+      outcome: "clarify",
+      text: "How many portions should I check for each option?",
+    };
+  if (scope.ambiguousCount) {
+    state.countPrompt = { text: event.text, scope };
+    return {
+      outcome: "clarify",
+      text:
+        "Do you mean " +
+        scope.ambiguousCount +
+        " portions or " +
+        scope.ambiguousCount +
+        " options?",
     };
   }
   // This dispatcher owns command form, target and quantity. The provider can
@@ -503,7 +534,7 @@ async function respond(
   }
   if (plan.action !== "find") return clarify;
   if (scope.restaurant) plan.restaurant = scope.restaurant;
-  if (command === "add" && scope.target) {
+  if (scope.target) {
     if (/^D\d{4}$/.test(scope.target)) return clarify;
     plan.filters = {
       ...plan.filters,
@@ -520,7 +551,10 @@ async function respond(
     scope,
   });
   const { match } = found;
-  const options = found.matches ?? found.options;
+  const options = (found.matches ?? found.options)?.slice(
+    0,
+    Math.min(3, scope.optionCount ?? 3),
+  );
   if (
     match &&
     command === "add" &&
