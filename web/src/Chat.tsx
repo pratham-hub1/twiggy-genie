@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Cart as Draft } from "../../server/cart/policy.js";
 import type { Order } from "../../server/orders/lifecycle.js";
 import type { Option } from "../../server/genie/options.js";
+import type { EditResult } from "../../server/cart/operations.js";
 import { Cart } from "./Cart.js";
 import { api } from "./api.js";
 import type { Limits } from "../../server/catalogue/service.js";
@@ -38,11 +39,71 @@ type Reply = {
   preview?: {
     cart: Draft;
     confirmation_id: string;
+    expires_at: string;
     requires_additional_approval: boolean;
+  };
+  recovery?: {
+    previous: EditResult;
+    current: {
+      revision: number | null;
+      quantity: number | null;
+      total: number | null;
+    };
   };
   address?: string;
   order?: Order;
 };
+function Receipt({ previous, current }: NonNullable<Reply["recovery"]>) {
+  function snapshot(
+    revision: number | undefined | null,
+    quantity: number | undefined | null,
+    total: number | null,
+  ) {
+    if (revision == null) return "No active basket";
+    return [
+      "Revision " + revision,
+      previous.dish_id &&
+        quantity != null &&
+        quantity + " × " + previous.dish_id,
+      total != null && "₹" + total,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  }
+  return (
+    <section className="receipt">
+      <b>Earlier edit · {previous.effect.replaceAll("_", " ")}</b>
+      <span>
+        {snapshot(previous.after?.revision, previous.quantity, previous.total)}
+      </span>
+      <b>At recovery</b>
+      <span>{snapshot(current.revision, current.quantity, current.total)}</span>
+    </section>
+  );
+}
+function matchesPreview(quote: Draft, current: Draft | null) {
+  return (
+    current?.cart_id === quote.cart_id &&
+    current.revision === quote.revision &&
+    current.checkout_eligible &&
+    current.total === quote.total &&
+    current.eta &&
+    quote.eta &&
+    current.eta.location_basis === quote.eta.location_basis &&
+    current.eta.minutes <= quote.eta.minutes &&
+    current.items.length === quote.items.length &&
+    current.items.every((line, i) => {
+      const old = quote.items[i];
+      return (
+        old.line_id === line.line_id &&
+        old.dish_id === line.dish_id &&
+        old.name === line.name &&
+        old.quantity === line.quantity &&
+        old.unit_price === line.unit_price
+      );
+    })
+  );
+}
 export function Chat() {
   const [messages, setMessages] = useState<Reply[]>([]),
     [input, setInput] = useState(""),
@@ -52,7 +113,23 @@ export function Chat() {
   const serial = useRef(0),
     bottom = useRef<HTMLDivElement>(null),
     pending = messages.at(-1);
-  const [display, setDisplay] = useState<{ id: string; ok: boolean }>();
+  const [display, setDisplay] = useState<{ id: string; until: number }>();
+  const [expiredPreview, setExpiredPreview] = useState<string>();
+  const preview = pending?.preview;
+  useEffect(() => {
+    if (!preview) return;
+    const timer = window.setTimeout(
+      () => setExpiredPreview(preview.confirmation_id),
+      Math.max(0, Date.parse(preview.expires_at) - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [preview]);
+  const stalePreview =
+    !!preview &&
+    (expiredPreview === preview.confirmation_id ||
+      !(Date.now() < Date.parse(preview.expires_at)) ||
+      !!error ||
+      !matchesPreview(preview.cart, cart));
   useEffect(() => {
     if (
       busy ||
@@ -73,15 +150,12 @@ export function Chat() {
         .then(({ expires_at }) => {
           if (!live) return;
           const left = Date.parse(expires_at) - Date.now();
-          setDisplay({ id, ok: left > 0 });
+          setDisplay({ id, until: Date.parse(expires_at) });
           if (left > 0)
-            timer = window.setTimeout(
-              () => setDisplay({ id, ok: false }),
-              left,
-            );
+            timer = window.setTimeout(() => setDisplay({ id, until: 0 }), left);
         })
         .catch(() => {
-          if (live) setDisplay({ id, ok: false });
+          if (live) setDisplay({ id, until: 0 });
         });
     });
     return () => {
@@ -91,7 +165,12 @@ export function Chat() {
     };
   }, [pending, busy]);
   const locked =
-    !!pending?.offer_id && !(display?.id === pending.prompt?.id && display?.ok);
+    !!pending?.offer_id &&
+    !(
+      display &&
+      display.id === pending.prompt?.id &&
+      display.until > Date.now()
+    );
   useEffect(() => {
     if (busy) return;
     async function refresh() {
@@ -123,7 +202,7 @@ export function Chat() {
   async function send(text: string) {
     if (busy || !text.trim()) return;
     if (
-      locked &&
+      (locked || stalePreview) &&
       /^(?:yes|confirm|place it|choose|option|pick)\b/i.test(text.trim())
     )
       return;
@@ -144,8 +223,8 @@ export function Chat() {
         }),
       });
       if (!r.ok || !r.body) throw Error();
-      let buffer = "",
-        done = false;
+      let buffer = "";
+      let done: Partial<Reply> | undefined;
       const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
       for (;;) {
         const chunk = await reader.read();
@@ -154,28 +233,31 @@ export function Chat() {
         buffer = lines.pop()!;
         for (const line of lines) {
           const event = JSON.parse(line);
+          if (done) throw Error();
           if (event.type === "text") current.text += event.text;
           if (event.type === "tool")
             current.trace = [...current.trace, event.name];
           if (event.type === "done") {
-            done = true;
-            Object.assign(current, event);
-            if (event.cart !== undefined) setCart(event.cart);
-            if (current.preview) {
-              const review = await api<{ address: string; city: string }>(
-                "approval/" + current.preview.confirmation_id,
-              );
-              current.address = review.address + ", " + review.city;
-            }
+            done = event;
+            continue;
           }
           redraw();
         }
       }
-      if (!done) throw Error();
+      if (!done || buffer.trim()) throw Error();
+      if (done.cart !== undefined) setCart(done.cart);
+      if (done.preview) {
+        const review = await api<{ address: string; city: string }>(
+          "approval/" + done.preview.confirmation_id,
+        );
+        current.address = review.address + ", " + review.city;
+      }
+      Object.assign(current, done);
+      redraw();
     } catch {
       current.prompt = undefined;
       current.text =
-        "I lost the response. Refresh to check your cart before retrying.";
+        "I lost the response. Check your live cart and order status before making a new request.";
       redraw();
     } finally {
       setBusy(false);
@@ -222,43 +304,62 @@ export function Chat() {
                 <div className="reply">
                   {m.text || "Checking your request…"}
                 </div>
-                {m.limits && <small>{restrictions(m.limits)}</small>}
-                {m.options?.map((o, n) => {
-                  const summary = (
-                    <>
-                      <b>
-                        {m.prompt?.kind === "choice" && n + 1 + ". "}
-                        {o.quantity} × {o.name} · ₹{o.total}
-                      </b>
-                      <small>
-                        {o.restaurant} · ₹{o.price} each
-                      </small>
-                      <strong>
-                        Basket ₹{o.basket_total} ·{" "}
-                        {o.approximate ? "approx. " : ""}
-                        {o.minutes} min
-                      </strong>
-                      <small>
-                        {o.alternative ? "Alternative · " : ""}
-                        {o.reasons.join(" · ")}
-                      </small>
-                    </>
-                  );
-                  return m.prompt?.kind === "switch" ? (
-                    <div key={o.dish_id} className="option">
-                      {summary}
-                    </div>
-                  ) : (
-                    <button
-                      key={o.dish_id}
-                      disabled={!active || locked}
-                      className="option"
-                      onClick={() => send("choose " + (n + 1))}
-                    >
-                      {summary}
-                    </button>
-                  );
-                })}
+                {!!m.options?.length && (
+                  <section className="suggestions">
+                    <b>
+                      {m.prompt?.kind === "switch"
+                        ? "Proposed replacement"
+                        : m.options.every((o) => o.alternative)
+                          ? "Alternatives"
+                          : "Suggestions"}
+                    </b>
+                    {m.limits && <small>{restrictions(m.limits)}</small>}
+                    {m.options.map((o, n) => (
+                      <div key={o.dish_id} className="option">
+                        <div id={"quote-" + i + "-" + n}>
+                          <b>
+                            {o.quantity} × {o.name} · ₹{o.total}
+                          </b>
+                          <small>
+                            {o.restaurant} · ₹{o.price} each
+                          </small>
+                          <strong>
+                            Basket ₹{o.basket_total} ·{" "}
+                            {o.approximate ? "approx. " : ""}
+                            {o.minutes} min
+                          </strong>
+                          <small>
+                            {o.location_basis === "city_reference"
+                              ? "City reference"
+                              : "Delivery address"}{" "}
+                            · Dish alone {o.dish_minutes} min
+                          </small>
+                          <small>
+                            {o.alternative && "Alternative · "}
+                            {o.reasons
+                              .filter((r) => r !== "Basket ₹" + o.basket_total)
+                              .join(" · ")}
+                          </small>
+                        </div>
+                        {m.prompt?.kind === "choice" && (
+                          <button
+                            aria-describedby={"quote-" + i + "-" + n}
+                            disabled={!active || locked}
+                            onClick={() => send("choose " + (n + 1))}
+                          >
+                            Choose {n + 1}
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                    {active && m.prompt?.kind === "choice" && (
+                      <button className="quiet" onClick={() => send("no")}>
+                        No thanks
+                      </button>
+                    )}
+                  </section>
+                )}
+                {m.recovery && <Receipt {...m.recovery} />}
                 {active && locked && (
                   <small role="status">
                     {display?.id === m.prompt?.id
@@ -272,7 +373,13 @@ export function Chat() {
                     <strong>{m.address}</strong>
                   </section>
                 )}
+                {active && stalePreview && (
+                  <p role="status">
+                    This preview is unavailable. Review your cart again.
+                  </p>
+                )}
                 {active &&
+                  !stalePreview &&
                   m.prompt &&
                   m.prompt.kind !== "choice" &&
                   (!m.preview || m.address) && (
@@ -325,6 +432,7 @@ export function Chat() {
         </div>
         <form
           className="composer"
+          aria-busy={busy}
           onSubmit={(e) => {
             e.preventDefault();
             void send(input);
@@ -353,7 +461,7 @@ export function Chat() {
         <Cart cart={cart} />
         {!!cart?.items.length && (
           <div className="actions">
-            <button disabled={busy} onClick={() => send("preview order")}>
+            <button disabled={busy} onClick={() => send("preview cart")}>
               Review cart
             </button>
             <button

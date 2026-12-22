@@ -89,6 +89,45 @@ async function setup() {
     ).rows[0];
   return { p, turn, agent, counts };
 }
+test.each(["offline", "openai-compatible"])(
+  "preview order requests a review only for the exact command via %s",
+  async (policy) => {
+    const { p, turn, counts } = await setup();
+    const fake =
+      policy === "offline" ? undefined : await scripted(recommendation);
+    try {
+      await turn("order 3 D0001");
+      const before = await viewCart(p);
+      for (const text of [
+        '"preview order"',
+        "do not preview order",
+        "preview order and place it",
+        "preview order under 500",
+      ]) {
+        const result = await turn(text);
+        expect(result.preview, text).toBeUndefined();
+        expect(result.trace, text).not.toContain("preview_order");
+        expect(result.trace, text).not.toContain("place_order");
+      }
+      for (const text of ["preview cart", "preview order"]) {
+        const review = await turn(text);
+        expect(review.trace, text).toEqual([
+          "view_cart",
+          "preview_order",
+          "view_cart",
+        ]);
+        expect(review.preview.cart.total).toBe(1029);
+        expect(review.prompt.kind).toBe("confirm");
+        expect(review.investigation.attempts).toBe(0);
+      }
+      expect((await viewCart(p))?.revision).toBe(before?.revision);
+      expect(await counts()).toEqual({ orders: 0, approvals: 0 });
+    } finally {
+      fake?.close();
+      process.env.GENIE_PROVIDER = "offline";
+    }
+  },
+);
 test("ambiguity, failed first add retains limits, quantity and less spicy swap", async () => {
   const { turn, p } = await setup();
   expect((await turn("make it two")).outcome).toBe("clarify");

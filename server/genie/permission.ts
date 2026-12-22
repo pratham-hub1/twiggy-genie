@@ -277,6 +277,7 @@ export function admit(
     return action(direct[1] === "track" ? "track" : "cancel", direct[2]);
   if (/^(clear|empty) (my |the )?cart[.!]?$/.test(raw)) return action("clear");
   if (
+    raw === "preview order" ||
     /^(?:checkout|preview(?: (?:my )?cart)?|order (it|this)|confirm order)$/.test(
       cleaned,
     )
