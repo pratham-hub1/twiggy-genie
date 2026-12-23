@@ -354,6 +354,37 @@ export function verifiedReviewSource(scope: Scope, review: Review) {
     return;
   return { ...source };
 }
+// Reconstruct individual facts at admission time, before tightening combines
+// multiple spans into a single filter. Never mint citations from model text.
+export function verifiedRules(scope: Scope, text: string) {
+  const source = sources.get(scope);
+  if (!source || source.text !== text) return;
+  const { rules, observations } = scanRestrictions(text, source.now);
+  let limits: Limits = {};
+  for (const { span, limits: part, valid, unknowns } of rules) {
+    if (
+      !valid ||
+      unknowns.length ||
+      text.slice(span.start, span.end) !== span.quote
+    )
+      return;
+    limits = tighten(limits, part);
+  }
+  if (
+    !isDeepStrictEqual(
+      scope.spans,
+      rules.map((r) => r.span),
+    ) ||
+    !isDeepStrictEqual(scope.observations, observations) ||
+    !isDeepStrictEqual(scope.limits, limits)
+  )
+    return;
+  return rules.map(({ span, limits }) => ({
+    ...span,
+    value: limits[span.kind],
+  }));
+}
+
 export function bindReviewSource(scope: Scope, text: string, now: number) {
   if (sources.has(scope)) throw Error("Review source already bound");
   sources.set(scope, { text, now });

@@ -41,11 +41,11 @@ const menu = (restaurant: string) => ({
   restaurant,
   missing: "price",
 });
-const pick = (ref: string, quantity = 1) => ({
+const pick = (ref: string, quantity = 1, rules: string[] = []) => ({
   ...base,
   action: "propose",
   mode: "recommend",
-  candidates: [{ ref, quantity, rules: ["r1"], reasons: ["budget", "price"] }],
+  candidates: [{ ref, quantity, rules, reasons: ["budget", "price"] }],
 });
 function setup(
   text = "show 2 options for Kadai Paneer under 300",
@@ -89,7 +89,13 @@ test("consequential choice through local HTTP and authenticated MCP, then change
       const second = context.candidates.find(
         (c: any) => c.dish_id === candidates[1],
       );
-      return stream(pick(second?.ref ?? "old"));
+      return stream(
+        pick(
+          second?.ref ?? "old",
+          1,
+          c2Rules(context).map((r) => r.ref),
+        ),
+      );
     });
     try {
       input.call = (async (name, args, signal) => {
@@ -191,7 +197,13 @@ test("target verification stays within the remaining attempts after a correction
     if (!i) return stream("{");
     if (i === 1) return stream({ ...search, args: { query: "rasmalai" } });
     if (i === 2) return stream(stopped);
-    return stream(pick(ctx.candidates[0].ref));
+    return stream(
+      pick(
+        ctx.candidates[0].ref,
+        1,
+        c2Rules(ctx).map((r) => r.ref),
+      ),
+    );
   });
   try {
     input.call = session.call;
@@ -335,7 +347,13 @@ test("a premature stop with a final read left cannot suppress a verified target"
         args: { query: i ? "lemon rice" : "rasmalai" },
       });
     if (i === 2) return stream(stopped);
-    return stream(pick(ctx.candidates[0].ref));
+    return stream(
+      pick(
+        ctx.candidates[0].ref,
+        1,
+        c2Rules(ctx).map((r) => r.ref),
+      ),
+    );
   });
   try {
     input.call = session.call;
@@ -553,11 +571,25 @@ test("an invalid choice can be repaired once but cannot silently select the firs
     const fake = await scripted((ctx, i) => {
       if (!i) return stream(search);
       second = ctx.candidates[1].dish_id;
-      if (i === 2 && repair) return stream(pick(ctx.candidates[1].ref));
+      if (i === 2 && repair)
+        return stream(
+          pick(
+            ctx.candidates[1].ref,
+            1,
+            c2Rules(ctx).map((r) => r.ref),
+          ),
+        );
       return stream({
         ...pick("x"),
         candidates: [
-          { ...pick(ctx.candidates[0].ref).candidates[0], reasons: ["milder"] },
+          {
+            ...pick(
+              ctx.candidates[0].ref,
+              1,
+              c2Rules(ctx).map((r) => r.ref),
+            ).candidates[0],
+            reasons: ["milder"],
+          },
         ],
       });
     });
@@ -897,7 +929,14 @@ test("new model loop enforces both counts, including invalid proposals and unava
       const refs = ctx.candidates.slice(0, count || 2);
       return stream({
         ...pick(""),
-        candidates: refs.map((c: any) => pick(c.ref, quantity).candidates[0]),
+        candidates: refs.map(
+          (c: any) =>
+            pick(
+              c.ref,
+              quantity,
+              c2Rules(ctx).map((r) => r.ref),
+            ).candidates[0],
+        ),
       });
     });
     try {
@@ -1016,9 +1055,10 @@ test.each([
   {
     label: "partial quote only",
     text: under,
-    steps: [observed("300")],
-    reason: "budget",
-    repairs: 0,
+    steps: [observed("300"), "cite"],
+    reason: "recommend",
+    ceiling: 299.99,
+    repairs: 1,
   },
   {
     label: "wrong operator only",
@@ -1067,7 +1107,7 @@ test.each([
     repairs: 0,
   },
 ])(
-  "A2 Lightning signed-in $label",
+  "A2 C2 Lightning signed-in $label",
   async ({ text, steps, reason, repairs, ceiling }) => {
     const { agent, p } = await account();
     const realFetch = globalThis.fetch;
@@ -1099,18 +1139,24 @@ test.each([
       const i = requests.push(context) - 1;
       const step = steps[i];
       const name = step ? "twiggy_search" : "twiggy_propose";
-      const args = step ?? {
-        mode: "recommend",
-        rule_observations: [],
-        candidates: context.candidates
-          .slice(0, 3)
-          .map((c: { ref: string }) => ({
-            ref: c.ref,
-            quantity: 1,
-            reasons: ["price"],
-            rules: context.scope.rules.map((r: { ref: string }) => r.ref),
-          })),
-      };
+      const args =
+        step === "cite"
+          ? {
+              ...unreported,
+              rule_observations: [{ ref: context.scope.rules[0].ref }],
+            }
+          : (step ?? {
+              mode: "recommend",
+              rule_observations: [],
+              candidates: context.candidates
+                .slice(0, 3)
+                .map((c: { ref: string }) => ({
+                  ref: c.ref,
+                  quantity: 1,
+                  reasons: ["price"],
+                  rules: context.scope.rules.map((r: { ref: string }) => r.ref),
+                })),
+            });
       return new Response(stream(args).replace("twiggy_decision", name), {
         headers: { "content-type": "text/event-stream" },
       });
@@ -1151,7 +1197,9 @@ test.each([
           reads: Number(offers),
           reason,
           actions: offers
-            ? ["search", "propose"]
+            ? steps[1] === "cite"
+              ? ["search", "search", "propose"]
+              : ["search", "propose"]
             : reason === "budget"
               ? ["search"]
               : [],
@@ -1207,3 +1255,235 @@ test.each([
   },
   20000,
 );
+
+// C2 exercises the investigation boundary with no real model traffic.
+type C2Rule = { ref: string; kind: string; quote: string };
+function c2Rules(ctx: Record<string, unknown>) {
+  return (ctx.scope as { rules: C2Rule[] }).rules;
+}
+test("C2 current rule reference alone permits a read with unchanged strict cap", async () => {
+  const input = setup(under);
+  const { reads } = noMatches(input);
+  let ref = "";
+  input.provider = async ({ input: ctx }) => {
+    if (reads.length) return decision.parse(stopped);
+    ref = c2Rules(ctx)[0].ref;
+    return decision.parse({ ...search, rule_observations: [{ ref }] });
+  };
+  const result = await investigate(input);
+  expect(ref).not.toMatch(/^r\d+$/);
+  expect(reads).toEqual(["search_restaurants"]);
+  expect(result.trace.corrections).toBe(0);
+  expect(input.ledger.summary()[0].filter).toMatchObject({
+    max_price: 299.99,
+    constraints: { budget: { amount: 300, operator: "lt" } },
+  });
+});
+test("C2 repairs a redundant numeric substring by current reference before dispatch", async () => {
+  const input = setup(under);
+  const { reads } = noMatches(input);
+  const contexts: Record<string, unknown>[] = [];
+  input.provider = async ({ input: ctx }) => {
+    contexts.push(ctx);
+    if (reads.length) return decision.parse(stopped);
+    const observations =
+      contexts.length === 1
+        ? observed("300").rule_observations
+        : [{ ref: c2Rules(ctx)[0].ref }];
+    return decision.parse({ ...search, rule_observations: observations });
+  };
+  const result = await investigate(input);
+  expect(result.trace).toMatchObject({ attempts: 3, corrections: 1, reads: 1 });
+  expect(contexts[1].coverage).toEqual([]);
+  expect(contexts[1].feedback).toMatch(/ref/i);
+  expect(reads).toEqual(["search_restaurants"]);
+  expect(input.ledger.summary()[0].filter.max_price).toBe(299.99);
+});
+test.each(["owner", "turn", "version", "destinationRevision"] as const)(
+  "C2 rejects changed %s before spending a read",
+  async (key) => {
+    const input = setup(under);
+    const { reads } = noMatches(input);
+    input.provider = async () => {
+      input.binding[key] = "changed";
+      return decision.parse(search);
+    };
+    await investigate(input);
+    expect(reads).toEqual([]);
+  },
+);
+test.each(["stale", "missing", "duplicate", "foreign"])(
+  "C2 proposal refuses %s rule references",
+  async (variant) => {
+    const input = setup(under);
+    const session = await connect(
+      (await account()).p.owner,
+      () => {},
+      input.budget,
+    );
+    input.call = session.call;
+    const other = setup(under);
+    let foreign = "";
+    other.provider = async ({ input: ctx }) => {
+      foreign = c2Rules(ctx)[0].ref;
+      return decision.parse(stopped);
+    };
+    await investigate(other);
+    const fake = await scripted((ctx, i) => {
+      if (!i) return stream(search);
+      const ref = ctx.scope.rules[0].ref;
+      const rules =
+        variant === "stale"
+          ? ["r1"]
+          : variant === "missing"
+            ? []
+            : variant === "duplicate"
+              ? [ref, ref]
+              : [foreign];
+      return stream({
+        ...pick("x"),
+        candidates: [
+          {
+            ...pick(
+              ctx.candidates[0].ref,
+              1,
+              c2Rules(ctx).map((r) => r.ref),
+            ).candidates[0],
+            rules,
+          },
+        ],
+      });
+    });
+    try {
+      expect((await investigate(input)).trace).toMatchObject({
+        reason: "invalid_decision",
+        corrections: 1,
+        reads: 1,
+      });
+    } finally {
+      fake.close();
+      await session.close();
+    }
+  },
+);
+test.each(["kaju suit nahi karta", "not without peanuts"])(
+  "C2 empty reports cannot clear %s",
+  async (phrase) => {
+    const input = setup(under + " " + phrase);
+    const { reads } = noMatches(input);
+    input.provider = async () => decision.parse(search);
+    expect(await investigate(input)).toMatchObject({
+      kind: "clarify",
+      unresolved: true,
+    });
+    expect(reads).toEqual([]);
+  },
+);
+
+test.each([
+  "omission",
+  "partial",
+  "operator",
+  "made up",
+  "other turn",
+  "negation",
+  "ambiguous",
+] as const)("C2 cannot authorize budget evidence from %s", async (variant) => {
+  const input = setup(under + (variant === "ambiguous" ? " plus 300" : ""));
+  const { reads } = noMatches(input);
+  let calls = 0;
+  input.provider = async () => {
+    const partial = observed("300").rule_observations[0];
+    const report =
+      variant === "operator"
+        ? observed("300", "lte").rule_observations[0]
+        : variant === "made up"
+          ? { ...partial, quote: "below 300" }
+          : variant === "other turn"
+            ? { ...partial, turn: "prior0" }
+            : variant === "negation"
+              ? { ...partial, kind: "negation", value: "negated" }
+              : partial;
+    return decision.parse({
+      ...search,
+      rule_observations: ++calls > 1 && variant === "omission" ? [] : [report],
+    });
+  };
+  expect(await investigate(input)).toMatchObject({
+    kind: "clarify",
+    unresolved: true,
+    trace: { corrections: ["omission", "partial"].includes(variant) ? 1 : 0 },
+  });
+  expect(reads).toEqual([]);
+});
+test.each(["ref", "partial", "stale"])(
+  "C2 parser miss stays visible beside %s",
+  async (variant) => {
+    const phrase = "cashews make me sick";
+    const input = setup(under + ", " + phrase);
+    expect(input.binding.scope.spans.map((s) => s.kind)).toEqual(["budget"]);
+    const { reads } = noMatches(input);
+    let seen = "";
+    input.provider = async ({ input: ctx }) => {
+      seen = (ctx.turns as { text: string }[]).at(-1)!.text;
+      const known =
+        variant === "partial"
+          ? observed("300").rule_observations[0]
+          : { ref: variant === "ref" ? c2Rules(ctx)[0].ref : "r1" };
+      return decision.parse({
+        ...search,
+        rule_observations: [
+          known,
+          {
+            turn: "current",
+            kind: "allergy",
+            quote: phrase,
+            value: "unresolved",
+          },
+        ],
+      });
+    };
+    expect(await investigate(input)).toMatchObject({
+      kind: "clarify",
+      field: "allergy",
+      unresolved: true,
+      trace: { corrections: 0 },
+    });
+    expect(seen).toBe(input.text);
+    expect(reads).toEqual([]);
+  },
+);
+test.each(["text", "offset", "cap", "copy"])(
+  "C2 cannot mint rule refs from changed %s even with a new ledger",
+  async (variant) => {
+    const input = setup(under);
+    const scope = input.binding.scope;
+    if (variant === "text") input.text += " today";
+    if (variant === "offset") scope.spans[0].start++;
+    if (variant === "cap") scope.limits.budget!.operator = "lte";
+    if (variant === "copy") input.binding.scope = structuredClone(scope);
+    input.ledger = new EvidenceLedger(input.binding);
+    expect(await investigate(input)).toMatchObject({
+      kind: "clarify",
+      unresolved: true,
+      trace: { attempts: 0, reads: 0 },
+    });
+  },
+);
+test("C2 rejects mixed citations and stale observations", async () => {
+  expect(
+    decision.safeParse({
+      ...search,
+      rule_observations: [{ ...exact.rule_observations[0], ref: "r1" }],
+    }).success,
+  ).toBe(false);
+  const input = setup(under);
+  const { reads } = noMatches(input);
+  input.provider = async () =>
+    decision.parse({ ...search, rule_observations: [{ ref: "r1" }] });
+  expect((await investigate(input)).trace).toMatchObject({
+    reason: "invalid_decision",
+    corrections: 1,
+  });
+  expect(reads).toEqual([]);
+});

@@ -403,7 +403,7 @@ test("an incomplete or contradictory proposal never edits the cart", async () =>
                 {
                   ref: input.candidates[0].ref,
                   quantity: incomplete ? 1 : 2,
-                  rules: ["r1"],
+                  rules: input.scope.rules.map((r: { ref: string }) => r.ref),
                   reasons: ["price"],
                 },
               ],
@@ -888,5 +888,46 @@ test("a NIM throttle blocks only discovery, preserves the basket and prevents a 
     for (const [key, value] of saved)
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
+  }
+});
+
+test("C2 signed-in parser miss takes priority over a mistaken operator and blocks the next edit", async () => {
+  const { turn, counts } = await setup();
+  const phrase = "cashews make me sick";
+  const fake = await scripted(() =>
+    stream({
+      action: "search",
+      args: { query: "Kadai Paneer" },
+      missing: "dish",
+      rule_observations: [
+        {
+          turn: "current",
+          kind: "budget",
+          quote: "under 300",
+          value: { amount: 300, operator: "lte" },
+        },
+        {
+          turn: "current",
+          kind: "allergy",
+          quote: phrase,
+          value: "unresolved",
+        },
+      ],
+    }),
+  );
+  try {
+    const reply = await turn("show Kadai Paneer under 300, " + phrase);
+    expect(reply.investigation).toMatchObject({
+      reason: "allergy",
+      reads: 0,
+      corrections: 0,
+    });
+    expect(reply.text).toMatch(/ingredients/);
+    const next = await turn("add D0606");
+    expect(next.cart).toBeNull();
+    expect(next.trace).toEqual(["view_cart", "view_cart"]);
+    expect(await counts()).toEqual({ orders: 0, approvals: 0 });
+  } finally {
+    fake.close();
   }
 });

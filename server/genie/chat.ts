@@ -73,7 +73,7 @@ type State = {
   unresolved?: string;
   missingAllergens?: string[];
   heldLimits?: Limits;
-  countPrompt?: { text: string; scope: Scope };
+  countPrompt?: { text: string; at: number };
   pending?: Pending;
   lastOrder?: string;
   placing?: string;
@@ -520,12 +520,24 @@ async function respond(
       text: "I’ve dropped this request. Your cart is unchanged.",
     };
   }
-  let scope = admit(event.text, cart);
+  const admittedAt = Date.now();
+  let scope = admit(event.text, cart, admittedAt);
   if (
-    countPrompt?.scope.ambiguousCount &&
+    countPrompt &&
     /^(?:portions?|servings?|options?|choices?)[.!]?$/.test(text)
   ) {
-    scope = countPrompt.scope;
+    // Rebuild the source binding at the original clock after persistence.
+    if (!Number.isSafeInteger(countPrompt.at))
+      return {
+        outcome: "clarify",
+        text: "Please repeat the dish, count and any restrictions.",
+      };
+    scope = admit(countPrompt.text, cart, countPrompt.at);
+    if (!scope.ambiguousCount || scope.effect !== "read")
+      return {
+        outcome: "clarify",
+        text: "Please repeat the dish, count and any restrictions.",
+      };
     const count = scope.ambiguousCount!;
     if (/^(options?|choices?)/.test(text)) scope.optionCount = count;
     else scope.units = count;
@@ -600,7 +612,7 @@ async function respond(
       text: "How many portions should I check for each option?",
     };
   if (scope.ambiguousCount) {
-    state.countPrompt = { text: event.text, scope };
+    state.countPrompt = { text: event.text, at: admittedAt };
     return {
       outcome: "clarify",
       text:

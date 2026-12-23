@@ -1,5 +1,40 @@
 # Local verification
 
+## C2 rule references
+
+**23 December 2026 · local inputs.** C1 checkpoint `2270a6b077b9852b08d8476f43d846387249c26b` on `codex/genie-investigation` includes 14 reviewed files. All five [C1](#c1-search-validation) fingerprints matched and the working tree was clean immediately after commit. Windows, Node 24.16.0, npm 12.2.0, PostgreSQL 16.11 disposable loopback `_test`, seed and lock as [A1](#a1-local-baseline). GENIE_PROVIDER=offline with local provider fixtures and authenticated loopback MCP. Local changes relative to C1 follow.
+
+| Local change | Git blob |
+| --- | --- |
+| [chat.ts](../server/genie/chat.ts) | `22f62e2111f47520ab1ff9678a6bbabd0cb00b72` |
+| [decisions.ts](../server/genie/decisions.ts) | `742bb4e69823486704cf21192248ad6d3f3bc971` |
+| [evidence.ts](../server/genie/evidence.ts) | `0174adc2059b82938f04b712d5ccc20cd2e4bb11` |
+| [investigate.ts](../server/genie/investigate.ts) | `0fd4c8419f0e6be60720fb751b376cb0d85769b4` |
+| [nim.ts](../server/genie/nim.ts) | `d371193a0901d0640094b94392811eb221f1bcd5` |
+| [provider.ts](../server/genie/provider.ts) | `e50f293341c40f7d8f3585e93fe070243e4652a8` |
+| [restrictions.ts](../server/genie/restrictions.ts) | `a898e69f600185f0c6b891cf46fff15ec8c5e9e6` |
+| [genie.test.ts](../tests/genie.test.ts) | `1a75302ea67bfdfde28d87424712da9a3bf6d951` |
+| [investigate.test.ts](../tests/investigate.test.ts) | `15118652f85ba9c11704852c13218192950f9568` |
+
+**C2.1–2 · Reproduction.** `npm.cmd test -- tests/investigate.test.ts -t C2` initially exited 1 with 11 failures, one pass and 50 filtered. The missing citation was already rejected. Reused r1, duplicate and foreign references, a numeric fragment requiring clarification, changes to owner, event, cart version or destination before search and two empty allergy reports exposed gaps. The same command passed 21 with 41 filtered after including the nine signed-in A2 cases and then 36 with 41 filtered after adding disputed evidence and source tampering cases. Both exited 0.
+
+**C2.3 · Independent controls.** Local scripts in `.superpowers/sdd/2026-12-23-genie-restrictions` use `node --import tsx --input-type=module` on stdin. In priority-C2.ps1, reversing a wrong budget operator and a current cashew concern changed the question from budget to allergy (exit 1). Prioritizing the supported allergy gave allergy both times and zero reads (exit 0). The signed-in chat regression also checked that an ensuing add left the cart empty. In binding-C2.ps1 a captured ref failed in five fresh investigations varying only owner, event, cart version, destination revision or nothing. Each used one correction and zero reads. Two simultaneous caps retained separate facts of 300 and 250 with effective cap 250. Re-admitting serialized count-prompt text at 11:20 UTC kept the 11:35 UTC deadline. A five-minute clock shift changed the negative control (exit 0). Old count prompts lacking a clock request a restatement. This legacy fallback was inspected only.
+
+**C2.4 · A2 consumer boundary.** A scripted Lightning search for “under 300” with just “300” and the matching operator used one correction, then the matching ref, one real local search and a proposal. The first two provider requests carried no read coverage. The MCP ceiling remained ₹299.99. With the correction already spent on nested missing, the same fragment prompted clarification without a search. Wrong operator also halted. Full strict and omitted observations retained ₹299.99, inclusive allowed ₹300. No draft, cart operation or order was persisted. The original [A2 run](#a2-lightning-boundary-characterization) remains historical.
+
+**Review and limits.** Inspected the two provider instructions and shared validator, admission reconstruction, ledger comparison, proposal coverage before a reserved read, correction accounting and signed-in consumer. A current quote that disagrees with the parser can block a decision but never sets a verified limit. “Kaju suit nahi karta” and “not without peanuts” stopped empty reports. A separate “cashews make me sick” challenge stopped a valid ref, partial amount or stale ref. Wording missed by both parser and model can still escape detection. C3 owns evidence across malformed responses and transport failure, plus targeted C1 diagnostics. L2 still owns the two B4 dispatcher failures. No live inference, private evaluation, release or batch changes.
+
+**C2.5 · Checks.** All commands below exited 0. Only named filters above skipped cases. The three-file run began before the final priority change. The complete suite reran it afterwards.
+
+| Command | Result |
+| --- | --- |
+| `npm.cmd run typecheck` | Pass |
+| `npm.cmd test -- tests/nim.test.ts tests/evidence.test.ts tests/investigate.test.ts` | 171/171 |
+| `npm.cmd test -- tests/genie.test.ts` | 43/43 |
+| `npm.cmd run build` | Pass |
+| `npm.cmd test` | 529/529 in 17 files, 18:48:56 IST, 221.93 s |
+| Prettier check on nine TypeScript files and `git diff --check` | Pass |
+
 ## C1 search validation
 
 **C1.5 · Final checks.** All listed commands exited 0. Prettier on the five TypeScript files and `git diff --check` passed. No skips outside named filters. The separate A2 replay started before the final label adjustment. Both complete suites below reran those cases afterwards.

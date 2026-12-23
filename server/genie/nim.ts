@@ -16,10 +16,10 @@ export const nimEndpoint =
 // exactly the same discriminated union and validates every argument.
 const descriptions = {
   search:
-    "Read eligible restaurants and partial dish samples. Put missing beside args. Use args.query for a dish or venue. Omit unused filters. The server applies profile and basket limits.",
+    "Read eligible restaurants and partial dish samples. Put missing beside args. Use args.query for a dish or venue. Omit unused filters. The server applies profile and basket limits. Cite known rules by ref only. Report missed restrictions separately.",
   menu: "Inspect a full menu using an observed restaurant reference.",
   propose:
-    "Propose real candidate refs and their quantities. Include all scope.rules refs in each rules array. Only swaps use line.",
+    "Propose real candidate refs and their quantities. Include all scope.rules refs exactly once in each rules array. Only swaps use line.",
   clarify:
     "Ask for one user preference or permission that browsing cannot resolve.",
   stop: "Stop when the request is unsupported or evidence is insufficient or proves absence.",

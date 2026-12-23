@@ -10,7 +10,7 @@
 
 **Spec:** [Consolidated design](../specs/2026-12-23-genie-restrictions-design.md) · [decisions](../../../Notebook.md#c2-and-b-discussion-checkpoint) · [findings](../../genie-review-evidence.md#c2-and-b-design-review)
 
-**Status** · Plan and all four defaults approved. Phases A, B and card C1 verified locally at their planned scope. Stop for discussion before C2. L2 dispatcher failures remain open. This extension sits after [Task 8.5](2026-12-21-genie-investigation.md#execution-checkpoint). Earlier checked work stays historical. Do not advance 8.6–8.9 from this document.
+**Status** · Plan and all four defaults approved. Phases A, B and cards C1–C2 verified locally at their planned scope. Stop for discussion before C3. L2 dispatcher failures remain open. This extension sits after [Task 8.5](2026-12-21-genie-investigation.md#execution-checkpoint). Earlier checked work stays historical. Do not advance 8.6–8.9 from this document.
 
 ## Global Constraints
 
@@ -32,7 +32,7 @@
 
 ## Using the checklist
 
-**Next pending** · C2, after the C1 discussion. Work on one numbered card at a time. Split its examples into separate test cycles. Run the named test file with `npm test -- tests/<name>.test.ts -t "<case ID>"` using the card ID in new test names. For a regression, record the expected assertion failure before editing. A loader failure or zero discovered tests is not a reproduction. When an existing check already passes, record a characterization and use a negative control. Do not manufacture a red failure. No production edits for a passing characterization.
+**Next pending** · C3, after the C2 discussion. Work on one numbered card at a time. Split its examples into separate test cycles. Run the named test file with `npm test -- tests/<name>.test.ts -t "<case ID>"` using the card ID in new test names. For a regression, record the expected assertion failure before editing. A loader failure or zero discovered tests is not a reproduction. When an existing check already passes, record a characterization and use a negative control. Do not manufacture a red failure. No production edits for a passing characterization.
 
 **Closing a card** · Save the observed red and green results, case IDs, seed, runtime, revision plus local diff, exact commands, exits, counts, skips and residual risk in [local verification](../../local-verification.md). Link the evidence beside its last box. Check the negative case, preserved legacy behavior and consumer boundary independently. Update [proofs](../../genie-investigation-proofs.md), [matrix](../../correctness-plan.md#verification-matrix), [Notebook](../../../Notebook.md), original plan checkpoint and affected contracts/guides. Review only the intended diff, run `git diff --check`, and isolate the task in a commit when authorized. No blanket staging. Keep blocked boxes open. Mark observations Pass, Fail, Open or Unexercised with scope. A card closes only with evidence for every step. A phase closes only after its integration check. Do not turn this draft into a completion report.
 
@@ -138,11 +138,11 @@ Card IDs use a letter and digit. F1–F20 refer only to Notebook feedback. Histo
 
 **Files** · Modify server/genie/decisions.ts, investigate.ts, restrictions.ts, evidence.ts, provider.ts, nim.ts and tests/investigate.test.ts.
 
-- [ ] **C2.1 Reproduce** · Hold amount fixed. Test a valid current rule reference, missing required proposal reference, stale r1, wrong owner, wrong operator, made-up span, unresolved negation, partial quote and empty observations.
-- [ ] **C2.2 Check the boundary** · Run `npm test -- tests/investigate.test.ts -t "C2"` and inspect the failed assertion or recorded negative control.
-- [ ] **C2.3 Change or inspect** · Use context-specific opaque refs for known rules. Resolve each against binding and the exact source on the server. Require applicable refs on proposals. Search inherits trusted rules even without citations. Keep independent current-turn observations for extras and disagreements. Never accept a substring as a verified replacement. Make a redundant partial quote repairable by reference within the existing correction budget.
-- [ ] **C2.4 Verify** · `npm test -- tests/investigate.test.ts tests/evidence.test.ts tests/nim.test.ts`. Assert a valid ref needs no exact quote retranscription. Reject replay across turn, user, changed cart or destination. Empty reports preserve limits and cannot clear uncovered wording. Verify wrong operator never weakens a cap.
-- [ ] **C2.5 Close** · Apply the closing checks above. Link the run, negative control, review and outstanding gaps here.
+- [x] **C2.1 Reproduce** · Hold amount fixed. Test a valid current rule reference, missing required proposal reference, stale r1, wrong owner, wrong operator, made-up span, unresolved negation, partial quote and empty observations.
+- [x] **C2.2 Check the boundary** · Run `npm test -- tests/investigate.test.ts -t "C2"` and inspect the failed assertion or recorded negative control.
+- [x] **C2.3 Change or inspect** · Use context-specific opaque refs for known rules. Resolve each against binding and the exact source on the server. Require applicable refs on proposals. Search inherits trusted rules even without citations. Keep independent current-turn observations for extras and disagreements. Never accept a substring as a verified replacement. Make a redundant partial quote repairable by reference within the existing correction budget.
+- [x] **C2.4 Verify** · `npm test -- tests/investigate.test.ts tests/evidence.test.ts tests/nim.test.ts`. Assert a valid ref needs no exact quote retranscription. Reject replay across turn, user, changed cart or destination. Empty reports preserve limits and cannot clear uncovered wording. Verify wrong operator never weakens a cap.
+- [x] **C2.5 Close** · Apply the closing checks above. [C2 evidence, signed-in controls and remaining risks](../../local-verification.md#c2-rule-references).
 
 ### C3 · Carry evidence through failure and recovery
 

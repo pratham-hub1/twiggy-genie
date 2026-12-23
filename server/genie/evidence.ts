@@ -92,10 +92,12 @@ export class EvidenceLedger<T extends Fact = Fact> {
     this.facts.set(ref, { read, restaurant, fact: structuredClone(fact) });
     return ref;
   }
+  matches(binding: Binding) {
+    return isDeepStrictEqual(binding, this.binding);
+  }
   resolve(reference: string, binding: Binding) {
     const row = this.facts.get(reference);
-    if (row && isDeepStrictEqual(binding, this.binding))
-      return structuredClone(row.fact);
+    if (row && this.matches(binding)) return structuredClone(row.fact);
   }
   cover(observation: Coverage) {
     this.observations.push(structuredClone(observation));

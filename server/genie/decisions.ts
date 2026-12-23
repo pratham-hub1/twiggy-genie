@@ -68,7 +68,11 @@ const observation = z.strictObject({
     z.literal("unresolved"),
   ]),
 });
-const common = { rule_observations: z.array(observation).max(24) };
+const common = {
+  rule_observations: z
+    .array(z.union([z.strictObject({ ref: label }), observation]))
+    .max(24),
+};
 const candidate = z.strictObject({
   ref: label,
   quantity: z.int().min(1).max(100),

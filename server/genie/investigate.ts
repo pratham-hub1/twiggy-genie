@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { randomUUID } from "node:crypto";
+import { verifiedRules, resolveReview } from "./restrictions.js";
 import { type Cart } from "../cart/policy.js";
 import { tighten, IncompatibleLimits } from "../cart/limits.js";
 import { search, type Limits } from "../catalogue/service.js";
@@ -100,23 +101,63 @@ function combine(total: Usage | undefined, usage: Usage | undefined): Usage {
   }
   return sum;
 }
-function issue(d: Decision, text: string, binding: Binding) {
-  const scope = binding.scope;
-  for (const o of d.rule_observations) {
+type KnownRule = NonNullable<ReturnType<typeof verifiedRules>>[number] & {
+  ref: string;
+};
+function checkReports(d: Decision, text: string, rules: KnownRule[]) {
+  let repair: string | undefined;
+  const cited = new Set<string>();
+  // A disputed price must not hide an independent allergy in the same turn.
+  // Source presence sets question priority only. Verification still requires
+  // an exact recognized rule below.
+  const priority = (o: Decision["rule_observations"][number]) =>
+    Number(
+      "kind" in o &&
+        o.kind === "allergy" &&
+        o.turn === "current" &&
+        text.includes(o.quote),
+    );
+  for (const o of [...d.rule_observations].sort(
+    (a, b) => priority(b) - priority(a),
+  )) {
+    if ("ref" in o) {
+      cited.add(o.ref);
+      continue;
+    }
     if (
       o.turn !== "current" ||
-      !text.includes(o.quote) ||
-      o.value === "unresolved"
+      o.value === "unresolved" ||
+      o.kind === "unknown" ||
+      o.kind === "negation"
     )
-      return o.kind;
-    if (o.kind === "unknown" || o.kind === "negation") return o.kind;
+      return { conflict: o.kind };
     const field = o.kind === "allergy" ? "exclude_allergens" : o.kind;
+    const matches = rules.filter(
+      (r) => r.kind === field && isDeepStrictEqual(r.value, o.value),
+    );
+    if (matches.some((r) => r.quote === o.quote)) continue;
+    // Only a unique, redundant amount is eligible for a request to cite.
+    // It supplies no authority and cannot replace a contradictory report.
+    const rule = matches[0];
     if (
-      !scope.spans.some((s) => s.kind === field && s.quote === o.quote) ||
-      !isDeepStrictEqual(o.value, scope.limits[field])
-    )
-      return o.kind;
+      field === "budget" &&
+      matches.length === 1 &&
+      /^\d+(?:\.\d+)?$/.test(o.quote) &&
+      typeof o.value === "object" &&
+      "amount" in o.value &&
+      Number(o.quote) === o.value.amount &&
+      rule.quote.includes(o.quote) &&
+      text.indexOf(o.quote) === text.lastIndexOf(o.quote) &&
+      !repair
+    ) {
+      repair = rule.ref;
+      continue;
+    }
+    return { conflict: o.kind };
   }
+  if ([...cited].some((ref) => !rules.some((r) => r.ref === ref)))
+    throw new InvalidDecision();
+  return { repair, cited };
 }
 function proposeReason(
   code: string,
@@ -198,11 +239,7 @@ export async function investigate(input: Investigation): Promise<Resolution> {
   const original = swap ? old![0] : undefined;
   const units = original?.quantity ?? scope.units;
   const maxOptions = Math.min(3, scope.optionCount ?? 3);
-  const rules = scope.spans.map((s, i) => ({
-    ref: "r" + (i + 1),
-    kind: s.kind,
-    quote: s.quote,
-  }));
+  if (!ledger.matches(binding)) return clarify("restriction", true);
   const request = targetFor(scope);
   const {
     dish: name,
@@ -239,6 +276,16 @@ export async function investigate(input: Investigation): Promise<Resolution> {
       tighten(cart?.constraints ?? {}, input.limits ?? {}),
       scope.limits,
     );
+    const facts = verifiedRules(scope, text);
+    if (!facts) return clarify("restriction", true);
+    const review = resolveReview(scope, [], limits);
+    if (review.concerns.length)
+      return clarify(
+        review.concerns.includes("allergy") ? "allergy" : review.concerns[0],
+        true,
+      );
+    const rules = facts.map((f) => ({ ...f, ref: randomUUID() }));
+    let pending: string | undefined;
     const cap = limits.budget;
     const max = cap
       ? unitCeiling(paise(cap.amount), 0, units, cap.operator === "lt") / 100
@@ -306,8 +353,13 @@ export async function investigate(input: Investigation): Promise<Resolution> {
           targetChecked,
           units,
           maxOptions,
-          limits,
-          rules,
+          limits: structuredClone(limits),
+          rules: rules.map(({ ref, kind, quote, value }) => ({
+            ref,
+            kind,
+            quote,
+            value: structuredClone(value),
+          })),
           milder: scope.milder,
           min_spice_level: spice,
         },
@@ -365,8 +417,26 @@ export async function investigate(input: Investigation): Promise<Resolution> {
           usage = combine(usage, used);
         }
         actions.push(d.action);
-        const conflict = issue(d, text, binding);
+        if (
+          !ledger.matches(binding) ||
+          input.text !== text ||
+          input.binding !== binding ||
+          binding.scope !== scope
+        )
+          return clarify("restriction", true);
+        const { conflict, repair, cited } = checkReports(d, text, rules);
         if (conflict) return clarify(conflict, true);
+        if (pending && !cited?.has(pending)) return clarify("budget", true);
+        pending = undefined;
+        if (
+          d.action === "propose" &&
+          d.candidates.some(
+            (item) =>
+              item.rules.length !== rules.length ||
+              rules.some((r) => !item.rules.includes(r.ref)),
+          )
+        )
+          throw new InvalidDecision();
         if (d.action === "clarify") {
           const contextRef = d.context;
           if (
@@ -384,6 +454,17 @@ export async function investigate(input: Investigation): Promise<Resolution> {
           !isDeepStrictEqual(tighten(limits, d.args.constraints), limits)
         )
           return clarify("restriction", true);
+        if (repair) {
+          if (budget.corrections || budget.attempts >= 4)
+            return clarify("budget", true);
+          budget.correct();
+          pending = repair;
+          feedback =
+            'Incomplete budget quote. In rule_observations cite {"ref":"' +
+            repair +
+            '"} for the known rule. Include any independent concerns.';
+          continue;
+        }
         // A repair can consume a model turn without using a read. Leave one
         // attempt for the actual proposal after the last possible search.
         const reserved =
@@ -506,9 +587,7 @@ export async function investigate(input: Investigation): Promise<Resolution> {
             !candidates.has(item.ref) ||
             !visible(c) ||
             latest.get(c.restaurant_id) !== c.read ||
-            item.quantity !== units ||
-            item.rules.some((r) => !rules.some((s) => s.ref === r)) ||
-            rules.some((r) => !item.rules.includes(r.ref))
+            item.quantity !== units
           )
             throw new InvalidDecision();
           if (d.mode === "add" && needsTarget && !targetChecked)
