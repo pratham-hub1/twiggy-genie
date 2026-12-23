@@ -1,5 +1,46 @@
 # Local verification
 
+## B4 command coverage
+
+**Final verification.** Typecheck and production build passed with `npm.cmd run typecheck` and `npm.cmd run build`. Prettier on the four changed TypeScript files and `git diff --check` passed. Each command below exited 0. No skips outside named filters.
+
+| Command | Result |
+| --- | --- |
+| `npm.cmd test -- tests/permission.test.ts -t B4` | 84 passed, 68 filtered |
+| `npm.cmd test -- tests/permission.test.ts tests/restrictions.test.ts` | 216/216 |
+| `npm.cmd test -- tests/permission.test.ts tests/catalogue.test.ts tests/restrictions.test.ts` | Phase B 226/226 |
+| `npm.cmd test -- tests/genie.test.ts -t B4` | 2 passed, 40 filtered |
+| `npm.cmd test -- tests/genie.test.ts` | 42/42 |
+| `npm.cmd test` | 445/445 in 17 files, 18:09:46 IST, 191.23 s |
+
+**23 December 2026 · local inputs.** B3 checkpoint `462e30991d145b2799797d632321835dc40ad7bd` on `codex/genie-investigation` includes 12 reviewed files. The [B3 fingerprints](#b3-timing-review) matched and the worktree was clean immediately afterwards. Same Windows, Node 24.16.0, npm 12.2.0, PostgreSQL 16.11 loopback disposable `_test`, lock and seed as [A1](#a1-local-baseline). GENIE_PROVIDER=offline. Local changes relative to B3 follow.
+
+| Path | Git blob |
+| --- | --- |
+| [permission.ts](../server/genie/permission.ts) | `853993c9a4a6a8315c47ee5af3397a20869fe9e8` |
+| [restrictions.ts](../server/genie/restrictions.ts) | `64dbf98d9700c9300feb0ed98628345a17ef6da1` |
+| [permission.test.ts](../tests/permission.test.ts) | `f37a20c5a7153065e126a1adcbb95c9a7b2fc049` |
+| [genie.test.ts](../tests/genie.test.ts) | `0069869d14b0f38b5b107ec9c797e91782b4b250` |
+
+**B4.1–2 · Legacy controls.** Direct probes at a fixed clock showed the same D0618 target on a positive add, a negated read and a trailing “lekin”. “Order D0618, I cannot have dairy” admitted an add with a dairy exclusion. Eligibility remains a separate check, and the signed-in wording test keeps the cart empty. The initial test projection classified existing read effects as blocked and the other tested effects as direct. Ten mismatches exposed the need for separate review, including a suffix accepted as part of a remove or swap target. A parser effect alone cannot establish that a write occurred.
+
+**B4.3 · Focused cycles.** Ran `npm.cmd test -- tests/permission.test.ts -t B4` throughout. Each failure exited 1, each pass exited 0 and 68 unrelated tests were filtered.
+
+| Cases | Red | Green |
+| --- | --- | --- |
+| Legacy projection, direct IDs, missing evidence, negation, portions, diners, incomplete phrases | 10 failed, 15 passed | 25/25 |
+| Unique line, repair, same restaurant, incomplete or repeated revision fields | 9 failed, 49 passed | 58/58 |
+| Altered review, copied scope, count punctuation and whitespace, inconsistent diet | 7 failed, 73 passed | 80/80 |
+| Base name versus size, quantity endpoints, restored scope and attempted effect upgrade | 1 failed, 83 passed | 84/84 |
+
+**B4.4 · Independent replay.** Local `.superpowers/sdd/2026-12-23-genie-restrictions/commands-B4.ps1` and `compare-B4.ps1` ran via `node --import tsx --input-type=module` with exit 0. Six command prefixes × four targets × six quantity forms × fourteen suffixes produced 2,016 texts. Empty, complete and fabricated evidence gave 6,048 checks. All 108 expected direct outcomes retained exact ID, units, active ₹300 strict cap and egg exclusion. The B3 comparison used unchanged dependencies and shared scanner. All 2,880 returned scopes matched, with 9,288 exact slices. These finite checks do not establish arbitrary language coverage.
+
+**Signed-in boundary · Pass on specified controls.** The two new chat tests use separate accounts and real loopback MCP. With offline or scripted OpenAI-compatible policy, “add D0618 under 600” issued one add. Negated show, lekin, provisional money, diners and ambiguous counts caused no add/update and preserved persisted lines, revision and limits. “make it two” issued one update and stored two units. No orders, approvals or scripted model requests. This verifies the existing fast path independently of the helper.
+
+**Existing dispatcher · Fail, tracked for L2.** A temporary signed-in offline diagnostic with `npm.cmd test -- tests/genie.test.ts -t B4` at the consumer boundary asserted the undesirable results (3 passed including two controls, 40 filtered, exit 0). On a fresh account “add D0618 for two” dispatched add_to_cart and persisted two D0618 units. “remove p” then dispatched update_cart and removed that line. The diagnostic was removed to avoid enforcing undesirable behavior. Retained helper tests require review for both. Repeat independently against unchanged drafts when wiring L2. A passing helper does not protect the current dispatcher.
+
+**Open.** Object identity, original offsets, effect, quantity and active constraint checks do not replace owner, revision, destination and fresh eligibility checks. Count replies require fresh trusted context. Restored review, consent, live model and release were unexercised. Batch isolation and sealed evaluation remain separate.
+
 ## B3 timing review
 
 **23 December 2026 · local inputs.** B2 checkpoint `f0ef2e9a4ae090bfed0b6ca74e6768c37b2cb1cd` on `codex/genie-investigation` includes 12 reviewed files. The three [B2 blobs](#b2-conflict-review) matched. Index and worktree were clean after commit. Same Windows, Node 24.16.0, npm 12.2.0, PostgreSQL 16.11 loopback disposable `_test`, lock and seed as [A1](#a1-local-baseline). GENIE_PROVIDER=offline.

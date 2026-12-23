@@ -167,6 +167,50 @@ test.each(["offline", "openai-compatible"])(
     }
   },
 );
+test.each(["offline", "openai-compatible"])(
+  "B4 signed-in exact commands and read-only variants via %s",
+  async (policy) => {
+    const { p, turn, counts } = await setup();
+    const fake =
+      policy === "offline" ? undefined : await scripted(recommendation);
+    try {
+      const added = await turn("add D0618 under 600");
+      expect(
+        added.trace.filter((tool: string) => tool === "add_to_cart"),
+      ).toHaveLength(1);
+      const before = await viewCart(p);
+      expect(before?.items).toMatchObject([{ dish_id: "D0618", quantity: 1 }]);
+      for (const text of [
+        "show D0618, do not add",
+        "add D0618, lekin ...",
+        "add D0618 200rs me",
+        "order D0618 for two diners",
+        "show 2 D0618",
+      ]) {
+        const reply = await turn(text);
+        expect(reply.trace, text).not.toContain("add_to_cart");
+        expect(reply.trace, text).not.toContain("update_cart");
+        if (text.includes("diners") || text.startsWith("show 2"))
+          expect(reply.outcome).toBe("clarify");
+        const after = await viewCart(p);
+        expect(after?.revision, text).toBe(before?.revision);
+        expect(after?.items, text).toEqual(before?.items);
+        expect(after?.constraints, text).toEqual(before?.constraints);
+      }
+      const changed = await turn("make it two");
+      expect(
+        changed.trace.filter((tool: string) => tool === "update_cart"),
+      ).toHaveLength(1);
+      expect((await viewCart(p))?.items).toMatchObject([
+        { dish_id: "D0618", quantity: 2 },
+      ]);
+      expect(await counts()).toEqual({ orders: 0, approvals: 0 });
+      if (fake) expect(fake.requests).toHaveLength(0);
+    } finally {
+      fake?.close();
+    }
+  },
+);
 test("ambiguity, failed first add retains limits, quantity and less spicy swap", async () => {
   const { turn, p } = await setup();
   expect((await turn("make it two")).outcome).toBe("clarify");

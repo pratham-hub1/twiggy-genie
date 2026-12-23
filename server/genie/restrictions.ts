@@ -339,6 +339,21 @@ export type Review = {
 // Bind the final command object. A JSON copy or a stored prompt cannot supply
 // its own source text or clock. No text is added to serialized scope.
 const sources = new WeakMap<Scope, { text: string; now: number }>();
+const reviews = new WeakMap<Review, { scope: Scope; snapshot: Review }>();
+
+// A result for a different admission, a copied result or a modified concern
+// list must not serve as coverage for this command.
+export function verifiedReviewSource(scope: Scope, review: Review) {
+  const bound = reviews.get(review);
+  const source = sources.get(scope);
+  if (
+    !source ||
+    bound?.scope !== scope ||
+    !isDeepStrictEqual(bound.snapshot, review)
+  )
+    return;
+  return { ...source };
+}
 export function bindReviewSource(scope: Scope, text: string, now: number) {
   if (sources.has(scope)) throw Error("Review source already bound");
   sources.set(scope, { text, now });
@@ -634,5 +649,6 @@ export function resolveReview(
   // Superseded amounts were collected before the other covered phrases.
   covered.sort((a, b) => a.start - b.start);
   result.uncovered = residualText(text, covered);
+  reviews.set(result, { scope, snapshot: structuredClone(result) });
   return result;
 }

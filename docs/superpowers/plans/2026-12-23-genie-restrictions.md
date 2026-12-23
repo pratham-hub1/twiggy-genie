@@ -10,7 +10,7 @@
 
 **Spec:** [Consolidated design](../specs/2026-12-23-genie-restrictions-design.md) · [decisions](../../../Notebook.md#c2-and-b-discussion-checkpoint) · [findings](../../genie-review-evidence.md#c2-and-b-design-review)
 
-**Status** · Plan and all four defaults approved. Phase A, B1, B2 and B3 verified locally. Stop for discussion before B4. This extension sits after [Task 8.5](2026-12-21-genie-investigation.md#execution-checkpoint). Earlier checked work stays historical. Do not advance 8.6–8.9 from this document.
+**Status** · Plan and all four defaults approved. Phases A and B verified locally at their planned scope. Stop for discussion before C1. L2 dispatcher failures remain open. This extension sits after [Task 8.5](2026-12-21-genie-investigation.md#execution-checkpoint). Earlier checked work stays historical. Do not advance 8.6–8.9 from this document.
 
 ## Global Constraints
 
@@ -32,7 +32,7 @@
 
 ## Using the checklist
 
-**Next pending** · B4, after the B3 discussion. Work on one numbered card at a time. Split its examples into separate test cycles. Run the named test file with `npm test -- tests/<name>.test.ts -t "<case ID>"` using the card ID in new test names. For a regression, record the expected assertion failure before editing. A loader failure or zero discovered tests is not a reproduction. When an existing check already passes, record a characterization and use a negative control. Do not manufacture a red failure. No production edits for a passing characterization.
+**Next pending** · C1, after the B4 discussion. Work on one numbered card at a time. Split its examples into separate test cycles. Run the named test file with `npm test -- tests/<name>.test.ts -t "<case ID>"` using the card ID in new test names. For a regression, record the expected assertion failure before editing. A loader failure or zero discovered tests is not a reproduction. When an existing check already passes, record a characterization and use a negative control. Do not manufacture a red failure. No production edits for a passing characterization.
 
 **Closing a card** · Save the observed red and green results, case IDs, seed, runtime, revision plus local diff, exact commands, exits, counts, skips and residual risk in [local verification](../../local-verification.md). Link the evidence beside its last box. Check the negative case, preserved legacy behavior and consumer boundary independently. Update [proofs](../../genie-investigation-proofs.md), [matrix](../../correctness-plan.md#verification-matrix), [Notebook](../../../Notebook.md), original plan checkpoint and affected contracts/guides. Review only the intended diff, run `git diff --check`, and isolate the task in a commit when authorized. No blanket staging. Keep blocked boxes open. Mark observations Pass, Fail, Open or Unexercised with scope. A card closes only with evidence for every step. A phase closes only after its integration check. Do not turn this draft into a completion report.
 
@@ -112,15 +112,15 @@ Card IDs use a letter and digit. F1–F20 refer only to Notebook feedback. Histo
 
 ### B4 · Limit direct commands to fully understood effects
 
-**Files** · Modify server/genie/permission.ts and tests/permission.test.ts. Feed existing Scope to review.
+**Files** · Modify server/genie/permission.ts and tests/permission.test.ts. Feed existing Scope to review. Bind the review result in server/genie/restrictions.ts and check the existing consumer independently in tests/genie.test.ts.
 
-- [ ] **B4.1 Reproduce** · Contrast “add D0618”, “show D0618, do not add”, “order D0618, I cannot have dairy”, “add D0618, lekin …”, two options, two portions and two diners.
-- [ ] **B4.2 Check the boundary** · Run `npm test -- tests/permission.test.ts -t "B4"` and inspect the failed assertion or recorded negative control.
-- [ ] **B4.3 Change or inspect** · Define editReadiness(scope: Scope, review: Review): 'direct' | 'review' | 'blocked'. Require complete command coverage including qualifiers. Preserve locked diner convention, ambiguous count question, allowed effect and exact quantity. Unknown suffix never authorizes direct edit.
-- [ ] **B4.4 Verify** · `npm test -- tests/permission.test.ts tests/restrictions.test.ts`. Vary only negation, ID, quantity or residual amount. Explicit unambiguous commands remain fast. A provider omission cannot turn review into permission.
-- [ ] **B4.5 Close** · Apply the closing checks above. Link the run, negative control, review and outstanding gaps here.
+- [x] **B4.1 Reproduce** · Contrast “add D0618”, “show D0618, do not add”, “order D0618, I cannot have dairy”, “add D0618, lekin …”, two options, two portions and two diners.
+- [x] **B4.2 Check the boundary** · Run `npm test -- tests/permission.test.ts -t "B4"` and inspect the failed assertion or recorded negative control.
+- [x] **B4.3 Change or inspect** · Define editReadiness(scope: Scope, review: Review): 'direct' | 'review' | 'blocked'. Require complete command coverage including qualifiers. Preserve locked diner convention, ambiguous count question, allowed effect and exact quantity. Unknown suffix never authorizes direct edit.
+- [x] **B4.4 Verify** · `npm test -- tests/permission.test.ts tests/restrictions.test.ts`. Vary only negation, ID, quantity or residual amount. Explicit unambiguous commands remain fast. A provider omission cannot turn review into permission.
+- [x] **B4.5 Close** · Apply the closing checks above. [B4 verification and outstanding risks](../../local-verification.md#b4-command-coverage).
 
-- [ ] **Phase check** · Run the complete parser, permission and catalogue suites. Review false positives against actual user spans and P1.
+- [x] **Phase check** · Run the complete parser, permission and catalogue suites. Review false positives against actual user spans and P1. [226/226, review limits and dispatcher counterexamples](../../local-verification.md#b4-command-coverage).
 
 ## C · Provider and evidence
 
@@ -206,7 +206,7 @@ Card IDs use a letter and digit. F1–F20 refer only to Notebook feedback. Histo
 
 **Files** · Modify server/genie/chat.ts and turns.ts. Extend tests/genie.test.ts and tests/turns.test.ts.
 
-- [ ] **L2.1 Reproduce** · Exercise direct D0618, delegated add, numbered option, restored comparison, swap, offline interpretation, quantity increase, reduction, removal, clear, preview and checkout with a pending concern. Try a stale reply before ordinary message parsing.
+- [ ] **L2.1 Reproduce** · Exercise direct D0618, delegated add, numbered option, restored comparison, swap, offline interpretation, quantity increase, reduction, removal, clear, preview and checkout with a pending concern. Try a stale reply before ordinary message parsing. Replay [B4 dispatcher failures](../../local-verification.md#b4-command-coverage). “Add D0618 for two” must wait for explicit portions or selection. On a separately seeded D0618 cart, “remove p” must leave the line intact. Test both policies and retain explicit “add two D0618” and unique “remove paneer” controls.
 - [ ] **L2.2 Check the boundary** · Run `npm test -- tests/genie.test.ts tests/turns.test.ts -t "L2"` and inspect the failed assertion or recorded negative control.
 - [ ] **L2.3 Change or inspect** · Apply editReadiness before direct routing and recheck the current review before reply execution, applyLimits, select, dispatchEdit and checkout. Preserve pure direct commands. Block unexplained edit qualifiers on model failure. Keep legitimate repairs available. Unresolved allergy retains the established narrow assistance, tracking, cancellation and abandonment rules.
 - [ ] **L2.4 Verify** · `npm test -- tests/genie.test.ts tests/turns.test.ts tests/mcp.test.ts`. Assert actual MCP calls, absence of unexpected set_constraints, draft revision, preview and order counts. Same predicate on model and offline paths. An ordinary external client cannot consume a Genie prompt.

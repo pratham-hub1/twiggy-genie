@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
-import { admit } from "../server/genie/permission.js";
+import { admit, editReadiness } from "../server/genie/permission.js";
 import { resolveReview } from "../server/genie/restrictions.js";
+import type { Cart } from "../server/cart/policy.js";
 import { tighten } from "../server/cart/limits.js";
 import type { Limits } from "../server/catalogue/service.js";
 
@@ -417,4 +418,301 @@ test("B3 negated shorthand deadline stays open", () => {
   expect(r.concerns).toContain("delivery");
   expect(r.effective).toEqual({});
   expect(r.uncovered).toBe("not within 15 from now");
+});
+
+function checkEdit(
+  text: string,
+  cart: Cart | null = null,
+  active: Limits = {},
+) {
+  const scope = admit(text, cart, seven);
+  const review = resolveReview(scope, [], active);
+  const readiness = editReadiness(scope, review);
+  return { scope, review, readiness };
+}
+test.each([
+  "add D0618",
+  "please add D0618!",
+  "order D0618, I cannot have dairy",
+  "add 2 D0618 under ₹350 within 20 minutes",
+  "order two portions of Kadai Paneer",
+])("B4 direct command keeps the exact request in %s", (text) => {
+  const { scope, review, readiness } = checkEdit(text);
+  expect(readiness).toBe("direct");
+  expect(scope.effect).toBe("add");
+  expect(scope.target).toBe(text.includes("Paneer") ? "kadai paneer" : "D0618");
+  expect(scope.units).toBe(/ 2 | two /.test(text) ? 2 : 1);
+  if (text.includes("dairy"))
+    expect(review.effective.exclude_allergens).toEqual(["dairy"]);
+});
+test.each([
+  "show D0618, do not add",
+  "do not add D0618",
+  "add D0618?",
+  "D0618",
+  "show two options for Kadai Paneer",
+  "show two portions of Kadai Paneer",
+  "chicken biryani for two",
+  "add D0618 without sesame",
+  "add D0618 kaju suit nahi karta",
+])("B4 blocks edits for %s", (text) => {
+  expect(checkEdit(text).readiness).toBe("blocked");
+});
+test.each([
+  "add D0618, lekin …",
+  "add D0618 200rs me",
+  "add D0618 under ₹200 each",
+  "add D0618 around 15 minutes",
+  "add D0618 for two diners",
+  "add D0618 for two",
+  "add D9999",
+  "remove D0618 lekin",
+  "swap paneer for D0618 lekin",
+  "add D0618 and D0001",
+])(
+  "B4 routes incomplete commands to review even with omitted observations in %s",
+  (text) => {
+    expect(checkEdit(text).readiness).toBe("review");
+  },
+);
+test("B4 option counts, portions and diners retain separate meaning", () => {
+  expect(checkEdit("show two options for Kadai Paneer").scope).toMatchObject({
+    effect: "read",
+    optionCount: 2,
+    units: 1,
+  });
+  expect(checkEdit("show two portions of Kadai Paneer").scope).toMatchObject({
+    effect: "read",
+    units: 2,
+  });
+  expect(checkEdit("show two Kadai Paneer").scope.ambiguousCount).toBe(2);
+  expect(checkEdit("order D0618 for two diners").scope.askQuantity).toBe(true);
+  expect(checkEdit("chicken biryani for two").scope).toMatchObject({
+    effect: "read",
+    units: 2,
+  });
+});
+
+function draft(second = false): Cart {
+  const items = [
+    {
+      line_id: "line-a",
+      dish_id: "D0618",
+      name: "Kadai Paneer (Regular)",
+      quantity: 1,
+      unit_price: 272,
+      line_total: 272,
+    },
+  ];
+  if (second)
+    items.push({
+      ...items[0],
+      line_id: "line-b",
+      dish_id: "D0620",
+      name: "Paneer Butter Masala (Special)",
+    });
+  return {
+    cart_id: "draft-a",
+    revision: 3,
+    restaurant_id: "R025",
+    currency: "INR",
+    items,
+    total: items.length * 272,
+    eta: null,
+    checkout_eligible: false,
+    blockers: [],
+    constraints: {},
+  };
+}
+test.each([
+  "make it two",
+  "quantity to 2",
+  "remove D0618",
+  "remove line-a",
+  "remove the paneer",
+  "swap paneer for D0620",
+  "clear my cart",
+  "change budget to 300",
+])("B4 explicit %s can follow its own existing guard", (text) => {
+  const cart = draft();
+  const before = structuredClone(cart);
+  expect(checkEdit(text, cart).readiness).toBe("direct");
+  expect(cart).toEqual(before);
+});
+test.each([
+  "remove p",
+  "remove D0620",
+  "remove paneer lekin",
+  "swap paneer for D0620 lekin",
+  "swap paneer for D0001",
+  "swap paneer for D0618",
+  "swap paneer for something milder",
+  "change budget to 300 within 15 minutes",
+  "set budget to 300 under 500",
+  "make it two 200rs me",
+])(
+  "B4 %s cannot target a partial line, unexplained term or different kitchen",
+  (text) => {
+    expect(checkEdit(text, draft()).readiness).not.toBe("direct");
+  },
+);
+test("B4 requires a unique line and preserves a repair on an over-cap cart", () => {
+  for (const text of [
+    "make it two",
+    "remove paneer",
+    "swap paneer for D0619",
+  ]) {
+    expect(checkEdit(text).readiness).toBe("review");
+    expect(checkEdit(text, draft(true)).readiness).toBe("review");
+  }
+  const cart = draft(true);
+  cart.constraints = { budget: { operator: "lt", amount: 200 } };
+  expect(checkEdit("remove D0618", cart, cart.constraints).readiness).toBe(
+    "direct",
+  );
+});
+test.each([
+  "add 0 D0618",
+  "add 101 D0618",
+  "add 2 D0618 for three",
+  "add 2 portions and 3 servings of D0618",
+  "add 2 options of D0618",
+  "add D0618 for the office",
+  "add any D0618",
+  "add D0618 unless I confirm",
+  "add D0618 under ₹300.999",
+  "add D0618 under 300 or 400",
+  "add D0618 5 mins extra",
+  "add D0618 not without dairy",
+  "add D0618 and clear cart",
+  "order D0618 with extra cheese",
+])("B4 rejects fast routing for %s", (text) => {
+  expect(checkEdit(text).readiness).not.toBe("direct");
+});
+
+test.each([
+  "for  two",
+  "for, two",
+  "for under 300 two",
+  "for  the office",
+  "for\ntwo",
+  "veg non veg",
+  "jain nonveg",
+])("B4 cannot hide a count or incompatible diet in %s", (suffix) => {
+  expect(checkEdit("add D0618 " + suffix).readiness).toBe("review");
+});
+test.each([
+  "show 2 D0618",
+  "add D0618 under 200 each",
+  "add D0618, lekin ...",
+  "add D0618 around 15 minutes",
+  "add D0618 without sesame",
+  "add D0618 kaju suit nahi karta",
+  "add D0618, if cheap",
+])(
+  "B4 complete, empty and forged provider reports cannot authorize %s",
+  (text) => {
+    const s = admit(text, null, seven);
+    for (const evidence of [
+      s.observations,
+      [],
+      admit("under 500", null, seven).observations,
+    ]) {
+      expect(editReadiness(s, resolveReview(s, evidence, {}))).not.toBe(
+        "direct",
+      );
+    }
+  },
+);
+test("B4 direct admission is bound to the exact effect, ID, units and review", () => {
+  const first = admit("add 2 D0618 under 300", null, seven);
+  const second = admit("add 2 D0618 under 300", null, seven);
+  const r = resolveReview(first, [], {});
+  expect(editReadiness(first, r)).toBe("direct");
+  expect(editReadiness(second, r)).toBe("blocked");
+  expect(editReadiness(first, structuredClone(r))).toBe("blocked");
+  expect(editReadiness(structuredClone(first), r)).toBe("blocked");
+  for (const change of [
+    { units: 3 },
+    { target: "D0620" },
+    { effect: "clear" },
+    { limits: {} },
+    { delegated: true },
+  ]) {
+    const s = admit("add 2 D0618 under 300", null, seven);
+    Object.assign(s, change);
+    expect(editReadiness(s, resolveReview(s, [], {}))).toBe("blocked");
+  }
+  r.effective.budget!.amount = 900;
+  expect(editReadiness(first, r)).toBe("blocked");
+});
+test("B4 missing active constraints and erased evidence fail closed", () => {
+  const cart = draft();
+  cart.constraints = {
+    exclude_allergens: ["peanut"],
+    budget: { operator: "lt", amount: 250 },
+  };
+  const s = admit("add D0618", cart, seven);
+  expect(editReadiness(s, resolveReview(s, [], {}))).toBe("blocked");
+  const good = resolveReview(s, [], cart.constraints);
+  expect(editReadiness(s, good)).toBe("direct");
+  const unsafe = resolveReview(s, [], {
+    ...cart.constraints,
+    exclude_allergens: ["peanut", "sesame"],
+  });
+  unsafe.concerns.length = 0;
+  unsafe.unknownAllergens.length = 0;
+  expect(editReadiness(s, unsafe)).toBe("blocked");
+});
+test.each([
+  "checkout",
+  "preview order",
+  "confirm order",
+  "track my order",
+  "cancel my order",
+])("B4 %s cannot grant a cart edit", (text) => {
+  expect(checkEdit(text, draft()).readiness).toBe("blocked");
+});
+test("B4 complete and partial revisions are distinct", () => {
+  expect(
+    checkEdit("change budget to 600 and delivery to 40 minutes", draft())
+      .readiness,
+  ).toBe("direct");
+  expect(
+    checkEdit("change budget to 600 without peanuts", draft()).readiness,
+  ).toBe("review");
+});
+
+test("B4 distinguishes a complete dish name from a size label", () => {
+  const cart = draft();
+  expect(checkEdit("remove Kadai Paneer", cart).readiness).toBe("direct");
+  expect(checkEdit("remove regular", cart).readiness).toBe("review");
+  expect(checkEdit("remove Kadai Paneer (Regular)", cart).readiness).toBe(
+    "direct",
+  );
+});
+test("B4 all legitimate unit boundaries preserve the user's exact quantity", () => {
+  for (const n of [1, 2, 10, 99, 100]) {
+    const { scope, readiness } = checkEdit("add " + n + " D0618");
+    expect([scope.units, scope.target, readiness]).toEqual([
+      n,
+      "D0618",
+      "direct",
+    ]);
+  }
+});
+test("B4 resolving ambiguity on a stored scope requires fresh admission", () => {
+  const s = admit("show two Kadai Paneer", null, seven);
+  const r = resolveReview(s, [], {});
+  expect(editReadiness(s, r)).toBe("blocked");
+  s.units = 2;
+  delete s.ambiguousCount;
+  expect(editReadiness(s, r)).toBe("blocked");
+});
+test("B4 read and review cannot grant delegation through a fabricated effect", () => {
+  const s = admit("add D0618 lekin", null, seven);
+  expect(s.effect).toBe("read");
+  expect(editReadiness(s, resolveReview(s, [], {}))).toBe("review");
+  s.effect = "add";
+  expect(editReadiness(s, resolveReview(s, [], {}))).toBe("blocked");
 });

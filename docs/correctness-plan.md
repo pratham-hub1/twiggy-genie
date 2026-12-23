@@ -69,6 +69,8 @@ The proof applies to constraints the server has received. An external assistant 
 
 ## Verification matrix
 
+[B4 command coverage](local-verification.md#b4-command-coverage) · P1, F3, F12 and F15–17 have direct coverage for command intent, count ambiguity, active limits and altered evidence. The signed-in consumer still accepts an implicit quantity and a one-character removal target. L2 must enforce the review gate before cart writes.
+
 [B3 timing review](local-verification.md#b3-timing-review) · P1, F3–4, F12 and F15–17 have direct duration, deadline, soft preference, correction and flexibility checks. Address, city-reference and absent basis were exercised. Comparison display, command coverage and locked revalidation remain pending.
 
 [B2 conflict review](local-verification.md#b2-conflict-review) · P1, F3–4, F12 and F15–17 have direct helper coverage for overlapping safety language, uncertain ingredients, field-local corrections, unchanged active limits and altered evidence. Live clarification, profile wiring and write gating remain open.

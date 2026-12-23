@@ -1,10 +1,14 @@
 import type { Cart } from "../cart/policy.js";
+import { isDeepStrictEqual } from "node:util";
 import { tighten, IncompatibleLimits } from "../cart/limits.js";
 import type { Limits } from "../catalogue/service.js";
 import { source } from "../catalogue/seed.js";
 import {
   bindReviewSource,
   scanRestrictions,
+  residualText,
+  verifiedReviewSource,
+  type Review,
   type Observation,
 } from "./restrictions.js";
 import { vocabulary, type Discovery } from "./relevance.js";
@@ -143,17 +147,182 @@ function readCounts(cleaned: string, scope: Scope) {
   return food;
 }
 
+// Match the dispatcher's candidate set, then require a complete target word.
+// A unique substring such as "p" does not establish the intended line.
+function uniqueEditLine(scope: Scope, cart: Cart) {
+  const hint = scope.target?.toLowerCase();
+  const matches = cart.items.filter(
+    (l) =>
+      !hint ||
+      l.dish_id.toLowerCase() === hint ||
+      l.line_id === hint ||
+      l.name.toLowerCase().includes(hint),
+  );
+  if (matches.length !== 1) return false;
+  const line = matches[0];
+  if (scope.effect === "quantity") return true;
+  if (!hint) return false;
+  const name = line.name.toLowerCase();
+  const base = name.replace(/\s*\([^()]*\)$/, "");
+  if (
+    hint !== line.line_id &&
+    hint !== line.dish_id.toLowerCase() &&
+    hint !== name &&
+    hint !== base &&
+    !base.split(/[^a-z0-9]+/).includes(hint)
+  )
+    return false;
+  if (scope.effect === "remove") return true;
+  const id = scope.replacement?.toUpperCase();
+  return (
+    !!id &&
+    !scope.milder &&
+    id !== line.dish_id &&
+    !!cart.restaurant_id &&
+    kitchenFor(id) === cart.restaurant_id
+  );
+}
+
+// Retain only the admission facts needed here. Execution must still lock
+// and check the current cart version and eligibility.
+const draftFacts = new WeakMap<Scope, { unique: boolean; limits: Limits }>();
+
 export function admit(
   text: string,
   cart: Cart | null,
   now = Date.now(),
 ): Scope {
-  const scope = parseCommand(text, cart, now);
+  const scope = parseCommand(text, now);
   bindReviewSource(scope, text, now);
+  if (cart) {
+    const lineEdit =
+      scope.effect === "quantity" ||
+      scope.effect === "remove" ||
+      scope.effect === "swap";
+    draftFacts.set(scope, {
+      unique: lineEdit && uniqueEditLine(scope, cart),
+      limits: structuredClone(cart.constraints),
+    });
+  }
   return scope;
 }
 
-function parseCommand(text: string, cart: Cart | null, now: number): Scope {
+// Advisory only. A direct result keeps exactly the already admitted effect.
+// Commerce still verifies the target, cart revision, policy and eligibility.
+export function editReadiness(
+  scope: Scope,
+  review: Review,
+): "direct" | "review" | "blocked" {
+  const source = verifiedReviewSource(scope, review);
+  if (
+    !source ||
+    !isDeepStrictEqual(scope, parseCommand(source.text, source.now))
+  )
+    return "blocked";
+  const text = source.text.trim().toLowerCase();
+  if (
+    review.concerns.includes("evidence") ||
+    review.concerns.includes("allergy") ||
+    scope.unresolved === "allergy" ||
+    scope.optionCount !== undefined ||
+    !Number.isInteger(scope.units) ||
+    scope.units < 1 ||
+    scope.units > 100
+  )
+    return "blocked";
+  if (scope.effect === "read") {
+    if (
+      !/^(?:please\s+)?(?:add|order|get me|remove|swap|replace|make|set|change|revise|quantity|clear|empty)\b/.test(
+        text,
+      ) ||
+      /["“”‘’`?;]|\b(?:not|never|don't|unless|if|except|ignore|show|compare|browse|suggest)\b/.test(
+        text,
+      )
+    )
+      return "blocked";
+    return "review";
+  }
+  if (
+    scope.effect === "track" ||
+    scope.effect === "cancel" ||
+    scope.effect === "preview"
+  )
+    return "blocked";
+  if (
+    review.concerns.length ||
+    review.preferences.length ||
+    review.provisional.length ||
+    scope.unresolved ||
+    scope.askQuantity ||
+    scope.ambiguousCount ||
+    scope.delegated
+  )
+    return "review";
+  // Every removed phrase must have the same original boundaries and meaning
+  // on both paths. The remaining command was parsed by the anchored grammar.
+  if (
+    scope.spans.length !== scope.observations.length ||
+    !scope.observations.every(
+      (o) =>
+        o.relationship === "additional" &&
+        scope.spans.some(
+          (s) =>
+            s.start === o.start &&
+            s.end === o.end &&
+            s.quote === o.quote &&
+            s.kind === o.field,
+        ),
+    ) ||
+    residualText(source.text, scope.observations) !== review.uncovered
+  )
+    return "review";
+  const facts = draftFacts.get(scope);
+  if (facts) {
+    try {
+      if (
+        !isDeepStrictEqual(
+          tighten(review.effective, facts.limits),
+          review.effective,
+        )
+      )
+        return "blocked";
+    } catch (e) {
+      if (e instanceof IncompatibleLimits) return "blocked";
+      throw e;
+    }
+  }
+  if (scope.effect === "revise") {
+    const fields = scope.revise ?? [];
+    if (
+      fields.length !== scope.spans.length ||
+      !fields.every((k) => scope.spans.some((s) => s.kind === k))
+    )
+      return "review";
+  }
+  const diets = scope.observations.flatMap((o) =>
+    o.field === "diet" ? [o.value] : [],
+  );
+  if (new Set(diets).size > 1) return "review";
+  if (scope.effect === "add") {
+    if (
+      !scope.target ||
+      (/^D\d{4}$/.test(scope.target) && !kitchenFor(scope.target))
+    )
+      return "review";
+    // The legacy "for two" convention supplies a proposed serving count.
+    // It cannot substitute for explicit units on the direct edit path.
+    if (/\bfor\b/i.test(review.uncovered)) return "review";
+  }
+  if (
+    scope.effect === "remove" ||
+    scope.effect === "swap" ||
+    scope.effect === "quantity"
+  )
+    return facts?.unique ? "direct" : "review";
+  return "direct";
+}
+
+function parseCommand(text: string, now: number): Scope {
   const scope: Scope = {
     effect: "read",
     units: 1,
