@@ -347,6 +347,8 @@ Observed on Node on 22 December 2026 — 162 destination and swap cases, 18 plac
 
 ## Verification status
 
+[A2](local-verification.md#a2-lightning-boundary-characterization) adds bounded observations for P1–P4. An accepted search action need not imply an MCP read. A strict limit can survive an omitted observation without demonstrating that the model recognized it. The synthetic pre-header deadline tests make no claim about upstream availability.
+
 The [A1 local baseline](local-verification.md#a1-local-baseline) characterizes the existing prototype only. It adds no proof for the approved restriction or consent changes.
 
 | Layer | Status | Remaining evidence |

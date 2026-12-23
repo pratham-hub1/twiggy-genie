@@ -1,7 +1,9 @@
-import { test, expect, beforeAll, afterAll } from "vitest";
+import { test, expect, beforeAll, afterAll, vi } from "vitest";
+import { pool } from "../server/db/client.js";
+import { lightning, nimEndpoint } from "../server/genie/nim.js";
 import { once } from "node:events";
 import { app } from "../server/app.js";
-import { seed } from "../server/catalogue/seed.js";
+import { seed, source } from "../server/catalogue/seed.js";
 import { account } from "./helpers.js";
 import { connect, type Call } from "../server/genie/client.js";
 import { admit } from "../server/genie/permission.js";
@@ -968,4 +970,240 @@ test.each([
       fake.close();
     }
   },
+);
+
+// A2 characterizes the current validator. "300" is a synthetic substring,
+// not a reconstruction of the unsaved provider response.
+const dishQuery = { query: "Kadai Paneer" };
+const unreported = { args: dishQuery, missing: "dish", rule_observations: [] };
+const observed = (quote: string, operator = "lt") => ({
+  ...unreported,
+  rule_observations: [
+    {
+      turn: "current",
+      kind: "budget",
+      quote,
+      value: { operator, amount: 300 },
+    },
+  ],
+});
+const exact = observed("under 300");
+const misplaced = { ...exact, args: { ...dishQuery, exclude_allergens: [] } };
+const nestedMissing = {
+  rule_observations: exact.rule_observations,
+  args: { ...dishQuery, missing: "dish" },
+};
+const under = "Show me Kadai Paneer under 300";
+
+test.each([
+  {
+    label: "two malformed searches",
+    text: under,
+    steps: [
+      misplaced,
+      { ...exact, args: { ...dishQuery, diet: "veg", exclude_allergens: [] } },
+    ],
+    reason: "invalid_decision",
+    repairs: 1,
+  },
+  {
+    label: "missing inside args then partial evidence",
+    text: under,
+    steps: [nestedMissing, observed("300")],
+    reason: "budget",
+    repairs: 1,
+  },
+  {
+    label: "partial quote only",
+    text: under,
+    steps: [observed("300")],
+    reason: "budget",
+    repairs: 0,
+  },
+  {
+    label: "wrong operator only",
+    text: under,
+    steps: [observed("under 300", "lte")],
+    reason: "budget",
+    repairs: 0,
+  },
+  {
+    label: "exact strict",
+    text: under,
+    steps: [exact],
+    reason: "recommend",
+    repairs: 0,
+    ceiling: 299.99,
+  },
+  {
+    label: "omitted observation",
+    text: under,
+    steps: [unreported],
+    reason: "recommend",
+    repairs: 0,
+    ceiling: 299.99,
+  },
+  {
+    label: "repaired nesting",
+    text: under,
+    steps: [nestedMissing, exact],
+    reason: "recommend",
+    repairs: 1,
+    ceiling: 299.99,
+  },
+  {
+    label: "inclusive",
+    text: "Show me Kadai Paneer up to 300",
+    steps: [observed("up to 300", "lte")],
+    reason: "recommend",
+    repairs: 0,
+    ceiling: 300,
+  },
+  {
+    label: "no budget",
+    text: "Show me Kadai Paneer",
+    steps: [unreported],
+    reason: "recommend",
+    repairs: 0,
+  },
+])(
+  "A2 Lightning signed-in $label",
+  async ({ text, steps, reason, repairs, ceiling }) => {
+    const { agent, p } = await account();
+    const realFetch = globalThis.fetch;
+    const calls: { name: string; arguments: Record<string, unknown> }[] = [];
+    const requests: {
+      feedback?: string;
+      coverage: unknown[];
+      turns: { text: string }[];
+    }[] = [];
+    const offers = reason === "recommend";
+    vi.stubEnv("GENIE_ENDPOINT", nimEndpoint)
+      .stubEnv("GENIE_MODEL", lightning)
+      .stubEnv("GENIE_PROVIDER", "openai-compatible")
+      .stubEnv("GENIE_API_KEY", "fixture");
+    // Only replace the upstream model. Inspect the serialized SDK payload,
+    // then let the authenticated MCP server execute it.
+    const intercept: typeof fetch = async (url, init) => {
+      const target = url instanceof Request ? url.url : String(url);
+      if (target === process.env.MCP_INTERNAL_URL) {
+        if (typeof init?.body === "string") {
+          const message = JSON.parse(init.body);
+          if (message.method === "tools/call") calls.push(message.params);
+        }
+        return realFetch(url, init);
+      }
+      if (target !== nimEndpoint) throw Error("Unexpected non-MCP destination");
+      const body = JSON.parse(String(init?.body));
+      const context = JSON.parse(body.messages[1].content);
+      const i = requests.push(context) - 1;
+      const step = steps[i];
+      const name = step ? "twiggy_search" : "twiggy_propose";
+      const args = step ?? {
+        mode: "recommend",
+        rule_observations: [],
+        candidates: context.candidates
+          .slice(0, 3)
+          .map((c: { ref: string }) => ({
+            ref: c.ref,
+            quantity: 1,
+            reasons: ["price"],
+            rules: context.scope.rules.map((r: { ref: string }) => r.ref),
+          })),
+      };
+      return new Response(stream(args).replace("twiggy_decision", name), {
+        headers: { "content-type": "text/event-stream" },
+      });
+    };
+    vi.stubGlobal("fetch", intercept);
+    try {
+      const res = await agent
+        .post("/api/chat")
+        .set("Origin", "http://127.0.0.1:3000")
+        .send({ event_id: crypto.randomUUID(), text })
+        .expect(200);
+      const events = res.text
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line));
+      const last = events.at(-1);
+      const tools = offers
+        ? ["view_cart", "search_restaurants", "view_cart"]
+        : ["view_cart", "view_cart"];
+      expect(
+        events.filter((e) => e.type === "tool").map((e) => e.name),
+      ).toEqual(tools);
+      expect(calls.map((c) => c.name)).toEqual(tools);
+      const attempts = steps.length + Number(offers);
+      expect(requests).toHaveLength(attempts);
+      for (const [i, request] of requests.entries()) {
+        expect(request.turns.at(-1)?.text).toBe(text);
+        expect(request.coverage).toHaveLength(i === steps.length ? 1 : 0);
+        expect(Boolean(request.feedback)).toBe(i === 1 && repairs === 1);
+      }
+      expect(last).toMatchObject({
+        type: "done",
+        cart: null,
+        outcome: offers ? "choice" : reason === "budget" ? "clarify" : "error",
+        investigation: {
+          attempts,
+          corrections: repairs,
+          reads: Number(offers),
+          reason,
+          actions: offers
+            ? ["search", "propose"]
+            : reason === "budget"
+              ? ["search"]
+              : [],
+        },
+        usage: { total_tokens: 20 * attempts },
+      });
+      if (offers) {
+        expect(calls[1].arguments).toEqual({
+          query: "kadai paneer",
+          min_spice_level: 0,
+          limit: 10,
+          constraints: ceiling
+            ? {
+                budget: {
+                  amount: 300,
+                  operator: ceiling === 300 ? "lte" : "lt",
+                },
+              }
+            : {},
+          ...(ceiling ? { max_price: ceiling } : {}),
+        });
+        expect(last.options).toHaveLength(3);
+        const { dishes } = source();
+        for (const o of last.options) {
+          expect(o.name).toMatch(/^Kadai Paneer( \(.+\))?$/);
+          expect(dishes.find((d) => d.id === o.dish_id)).toMatchObject({
+            restaurant_id: o.restaurant_id,
+            name: o.name,
+            price: o.price,
+            veg_type: "veg",
+          });
+          expect(o.quantity).toBe(1);
+          expect(o.basket_total).toBe(o.price);
+          if (ceiling) expect(o.basket_total).toBeLessThanOrEqual(ceiling);
+        }
+      } else {
+        expect(last.options).toBeUndefined();
+        if (reason === "budget") expect(last.text).toMatch(/budget/i);
+      }
+      const persisted = await pool.query(
+        "select exists(select from drafts where owner=$1) as draft, exists(select from cart_operations where owner=$1) as edit, exists(select from orders where owner=$1) as placed",
+        [p.owner],
+      );
+      expect(persisted.rows[0]).toEqual({
+        draft: false,
+        edit: false,
+        placed: false,
+      });
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  },
+  20000,
 );

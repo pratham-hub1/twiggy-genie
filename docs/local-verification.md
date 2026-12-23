@@ -1,5 +1,35 @@
 # Local verification
 
+## A2 Lightning boundary characterization
+
+**Full regression check.** `npm.cmd test` exited 0 on 23 December 2026 at 14:37 IST (start). 230/230 tests across 16/16 suites passed in 201.23 s, zero skips. Both changed tests passed Prettier checks. `git diff --check` passed. No fixes. The 20 added checks include passing characterizations of undesirable behavior.
+
+**23 December 2026 · local only.** The reviewed checkpoint is `18e748253fad85066077db7bafb5a3729325ccc6` on `codex/genie-investigation`. Its parent is the [A1 base](#a1-local-baseline). Before committing, the eight local source/test fingerprints and lock matched A1. The staged review included 18 files and excluded secrets, ignored logs and sealed inputs. Typecheck, production build and the serial offline suite all exited 0 (210/210, 16 files, 139.13 s). The index and worktree were clean immediately after the local commit. Both formerly untracked NIM files are in the tree. Clean installation remains H2.
+
+**A2 inputs.** Same Node, dependencies, isolated PostgreSQL and seed as A1. Offline by default. Test-only changes relative to the checkpoint are [investigate.test.ts](../tests/investigate.test.ts) (blob `caa48941d3026e77c7ebe702df4e19274a3e29c5`) and [nim.test.ts](../tests/nim.test.ts) (blob `150ccc1da1670e3bf5ab06f95f96837b14afd983`). Production diff empty. Each of nine signed-in chat cases created a fresh vegetarian Bengaluru account with ₹500 profile preference, no allergies and no cart. The external model boundary returned scripted, fragmented typed SSE calls. Real provider decoding, chat, local authenticated MCP, seed and test database ran. Read both chat tool events and serialized SDK arguments. No real inference or customer data.
+
+| Script for “Show me Kadai Paneer under 300” unless specified | Attempts | Corrections | Searches | Result |
+| --- | ---: | ---: | ---: | --- |
+| Exclusion directly in args, then diet and exclusion directly in args | 2 | 1 | 0 | invalid_decision, no accepted actions |
+| missing inside args, then synthetic partial quote | 2 | 1 | 0 | Valid search action, budget clarification |
+| Only quote changed to “300” | 1 | 0 | 0 | Budget clarification |
+| Only operator changed to lte | 1 | 0 | 0 | Budget clarification |
+| Exact “under 300”, lt | 2 | 0 | 1 | ₹299.99 ceiling, three choices |
+| No observation, same strict wording | 2 | 0 | 1 | ₹299.99 ceiling, three choices |
+| missing inside args, then exact valid search | 3 | 1 | 1 | ₹299.99 ceiling, three choices |
+| “Show me Kadai Paneer up to 300”, lte | 2 | 0 | 1 | ₹300 ceiling, three choices |
+| “Show me Kadai Paneer”, no cap | 2 | 0 | 1 | No max_price or cap, three choices |
+
+Each successful case includes a separate scripted recommendation attempt. Across these nine cases the assertions account for 17 model attempts, three corrections, 18 view_cart calls and five search_restaurants calls. The SDK sent query `kadai paneer`, limit 10, min_spice_level 0, constraints.budget amount 300 with the original lt/lte operator and the ceiling above. The control sent empty constraints. Each choice matched seed ID, restaurant, name, vegetarian label, unit price and single-unit total. Only view_cart ran before and after a failed decision. All nine returned a null cart and left no owner draft, edit operation or order. Signup, chat events and pending offers are expected state. The 20 tokens per scripted stream are fixture values, not provider measurements.
+
+**Layer checks.** An in-memory `node --import tsx --input-type=module` probe of admit and parseNimCall confirmed the strict budget span [21,30). Nested missing caused unrecognized_keys in args and invalid_value at the required sibling. Both profile variants caused unrecognized_keys in args. “300” with the correct amount and operator passed schema parsing. The [evidence check](../server/genie/investigate.ts) then requires full span equality. An empty array skips observation checks while trusted limits remain enforced. Nine adapter cases independently rejected nested or extra missing, misplaced exclusion, misplaced profile, stringified args, stringified observations, invalid missing enum, null price and empty cuisine as InvalidDecision. Two fake-clock pre-header stalls (plain and strict requests) were active at 29,999 ms and aborted at 30,000 ms, one outbound attempt each, zero corrections or investigative MCP calls, unknown usage. These last two invoke investigate directly, without the surrounding chat cart reads.
+
+**Harness corrections.** An initial exact name filter selected zero tests due to quoted table labels. The corrected pilot selected one case and failed because the seed includes Kadai Paneer (Regular). The test now verifies actual seed identity and allowed Kadai Paneer variants. The first focused set passed 16 with 64 unrelated tests filtered out. Expanded independent field and timeout controls supersede it.
+
+**Final focused commands.** With GENIE_PROVIDER=offline, `npm.cmd run typecheck` exited 0. `npm.cmd test -- tests/investigate.test.ts tests/nim.test.ts -t "A2"` exited 0 with 20 selected passes, 64 filtered out, 57.63 s. `npm.cmd test -- tests/nim.test.ts tests/investigate.test.ts` exited 0 with 84/84, 61.09 s. The latter includes existing output truncation, active-stream cancellation, queue and throttle tests.
+
+**Historical boundary.** The early live invalid field, exact partial substring and remote timeout cause were never captured. The prior combined-schema experiment and withdrawn description are not today's adapter. A2 isolates representative failures on the current adapter. The existing length-finish test now returns output_size, whereas the historical diagnostic recorded transport. Neither result establishes current live model reliability or Qwen quality. Scripted first-three selection does not measure model ranking. Keep these results separate from evaluation. No fixes, private inputs or live calls.
+
 ## A1 local baseline
 
 **23 December 2026 · scope.** [A1 checklist](superpowers/plans/2026-12-23-genie-restrictions.md#a1--reconstruct-the-exact-starting-point) on Windows, branch `codex/genie-investigation`, HEAD `7600ebb7c1d8e54980997818b847180313ec2e24`. Before edits, `git status --short --branch`, `git diff --cached --stat` and `git diff --stat` showed zero staged changes, 14 modified tracked files (+432/−23) and four untracked files. The tracked documentation changes were ARCHITECTURE.md, Notebook.md, README.md, docs/{correctness-plan,genie-investigation-proofs,genie-review-evidence,local-verification}.md and the 21 December investigation plan. The new 23 December design and checklist were untracked. The remaining six modifications and two untracked files are below. Git warned that the global ignore file was inaccessible. The project ignore rules worked. A local ignored copy of the pre-A1 tracked diff and run logs is under `.superpowers/sdd/2026-12-23-genie-restrictions/`.

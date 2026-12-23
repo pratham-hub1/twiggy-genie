@@ -274,3 +274,115 @@ test("the original deadline aborts an active stream and releases the next turn",
   await send();
   expect(fetcher).toHaveBeenCalledTimes(2);
 });
+
+test.each([
+  ["nested missing", { args: { query: "Kadai Paneer", missing: "dish" } }],
+  [
+    "extra missing even with a valid category",
+    {
+      args: { query: "Kadai Paneer", missing: "dish" },
+      missing: "dish",
+    },
+  ],
+  [
+    "top-level exclusion in args",
+    { args: { query: "Kadai Paneer", exclude_allergens: [] }, missing: "dish" },
+  ],
+  [
+    "misplaced profile on repair",
+    {
+      args: { query: "Kadai Paneer", exclude_allergens: [], diet: "veg" },
+      missing: "dish",
+    },
+  ],
+  ["stringified args", { args: '{"query":"Kadai Paneer"}', missing: "dish" }],
+  [
+    "stringified observations",
+    {
+      args: { query: "Kadai Paneer" },
+      missing: "dish",
+      rule_observations: "[]",
+    },
+  ],
+  [
+    "invalid missing enum",
+    { args: { query: "Kadai Paneer" }, missing: '["dish"]' },
+  ],
+  [
+    "null optional filter",
+    { args: { query: "Kadai Paneer", max_price: null }, missing: "dish" },
+  ],
+  [
+    "empty optional filter",
+    { args: { query: "Kadai Paneer", cuisine: "" }, missing: "dish" },
+  ],
+] as const)(
+  "A2 rejects %s as an invalid decision before investigation",
+  async (_, fields) => {
+    const { InvalidDecision } = await import("../server/genie/decisions.js");
+    fetcher.mockResolvedValueOnce(
+      success("twiggy_search", { rule_observations: [], ...fields }),
+    );
+    await expect(send()).rejects.toBeInstanceOf(InvalidDecision);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  },
+);
+
+test.each(["Show me Kadai Paneer", "Show me Kadai Paneer under 300"])(
+  "A2 pre-header stall for %s consumes the deadline without retry or MCP dispatch",
+  async (text) => {
+    const { TurnBudget } = await import("../server/genie/decisions.js");
+    const { investigate } = await import("../server/genie/investigate.js");
+    const { admit } = await import("../server/genie/permission.js");
+    const { EvidenceLedger } = await import("../server/genie/evidence.js");
+    const { nextDecision } = await import("../server/genie/provider.js");
+    const binding = {
+      owner: "fixture",
+      turn: crypto.randomUUID(),
+      scope: admit(text, null),
+      version: "",
+      destinationRevision: "0",
+    };
+    const call = vi.fn(async () => {
+      throw Error("Unexpected MCP dispatch");
+    });
+    fetcher.mockImplementationOnce(
+      (_url, init) =>
+        new Promise<Response>((_, reject) => {
+          init?.signal?.addEventListener(
+            "abort",
+            () => reject(init.signal?.reason),
+            { once: true },
+          );
+        }),
+    );
+    const pending = investigate({
+      text,
+      binding,
+      ledger: new EvidenceLedger(binding),
+      cart: null,
+      budget: new TurnBudget(),
+      provider: nextDecision,
+      call,
+    });
+    await vi.advanceTimersByTimeAsync(29999);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    const signal = fetcher.mock.calls[0][1]?.signal;
+    expect(signal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(signal?.aborted).toBe(true);
+    expect(await pending).toMatchObject({
+      kind: "stop",
+      reason: "timeout",
+      trace: {
+        attempts: 1,
+        reads: 0,
+        corrections: 0,
+        actions: [],
+        usage: null,
+      },
+    });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(call).not.toHaveBeenCalled();
+  },
+);

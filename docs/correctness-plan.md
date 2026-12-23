@@ -69,6 +69,8 @@ The proof applies to constraints the server has received. An external assistant 
 
 ## Verification matrix
 
+[A2 characterization](local-verification.md#a2-lightning-boundary-characterization) · F4–F7, F10–F11, F14 and F16 have scoped evidence from signed-in scripted calls, independent seed checks, stored outcomes and simulated timeouts. This records existing failure behavior. Provider-enforced generation, generalization and new consent rules remain open.
+
 [A1 baseline](local-verification.md#a1-local-baseline) · Local typecheck, build and 210/210 offline tests passed on the recorded working tree. Clean reconstruction, live behavior and new design obligations remain open.
 
 The [locked decisions](../Notebook.md#locked-requirements-and-decisions) govern acceptance. B refers to the [archived plan](superpowers/plans/2026-12-21-twiggy-genie.md), T to the [revised tasks](superpowers/plans/2026-12-21-genie-investigation.md), P to [conditional proofs](genie-investigation-proofs.md) and R/E to [review findings](genie-review-evidence.md). [Task 6 results](local-verification.md#task-6-baseline) cover the local signed-in integration. [Task 7 results](local-verification.md#task-7-checkpoint) cover the browser, SDK and compiled startup. Each final column lists separate obligations.

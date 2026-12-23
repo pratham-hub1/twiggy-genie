@@ -10,7 +10,7 @@
 
 **Spec:** [Consolidated design](../specs/2026-12-23-genie-restrictions-design.md) · [decisions](../../../Notebook.md#c2-and-b-discussion-checkpoint) · [findings](../../genie-review-evidence.md#c2-and-b-design-review)
 
-**Status** · Plan and all four defaults approved. A1 baseline complete. Stop for discussion before A2. This extension sits after [Task 8.5](2026-12-21-genie-investigation.md#execution-checkpoint). Earlier checked work stays historical. Do not advance 8.6–8.9 from this document.
+**Status** · Plan and all four defaults approved. Phase A verified on the local prototype. Stop for discussion before B1. This extension sits after [Task 8.5](2026-12-21-genie-investigation.md#execution-checkpoint). Earlier checked work stays historical. Do not advance 8.6–8.9 from this document.
 
 ## Global Constraints
 
@@ -32,7 +32,7 @@
 
 ## Using the checklist
 
-**Next pending** · A2, after the A1 discussion. Work on one numbered card at a time. Split its examples into separate test cycles. Run the named test file with `npm test -- tests/<name>.test.ts -t "<case ID>"` using the card ID in new test names. For a regression, record the expected assertion failure before editing. A loader failure or zero discovered tests is not a reproduction. When an existing check already passes, record a characterization and use a negative control. Do not manufacture a red failure. No production edits for a passing characterization.
+**Next pending** · B1, after the A2 discussion. Work on one numbered card at a time. Split its examples into separate test cycles. Run the named test file with `npm test -- tests/<name>.test.ts -t "<case ID>"` using the card ID in new test names. For a regression, record the expected assertion failure before editing. A loader failure or zero discovered tests is not a reproduction. When an existing check already passes, record a characterization and use a negative control. Do not manufacture a red failure. No production edits for a passing characterization.
 
 **Closing a card** · Save the observed red and green results, case IDs, seed, runtime, revision plus local diff, exact commands, exits, counts, skips and residual risk in [local verification](../../local-verification.md). Link the evidence beside its last box. Check the negative case, preserved legacy behavior and consumer boundary independently. Update [proofs](../../genie-investigation-proofs.md), [matrix](../../correctness-plan.md#verification-matrix), [Notebook](../../../Notebook.md), original plan checkpoint and affected contracts/guides. Review only the intended diff, run `git diff --check`, and isolate the task in a commit when authorized. No blanket staging. Keep blocked boxes open. Mark observations Pass, Fail, Open or Unexercised with scope. A card closes only with evidence for every step. A phase closes only after its integration check. Do not turn this draft into a completion report.
 
@@ -70,13 +70,13 @@ Card IDs use a letter and digit. F1–F20 refer only to Notebook feedback. Histo
 
 **Files** · Extend tests/investigate.test.ts and tests/nim.test.ts with tests/provider.ts scripted streams. Observe server/genie/provider.ts and investigate.ts unchanged.
 
-- [ ] **A2.1 Reproduce** · Repeat fresh vegetarian Bengaluru “Show me Kadai Paneer under 300”. Recreate missing nested in args, misplaced exclude_allergens then diet, partial quote 300, exact lt, wrong lte and empty observations separately.
-- [ ] **A2.2 Check the boundary** · Run `npm test -- tests/investigate.test.ts tests/nim.test.ts -t "A2"` and inspect the failed assertion or recorded negative control.
-- [ ] **A2.3 Change or inspect** · Capture first call, repair, rejection stage and actual catalogue payload. Two malformed attempts yield invalid_decision, one correction, zero catalogue reads. Exact strict and inclusive yield max_price 299.99 and 300. Preserve partial-quote clarification as historical evidence when C2 changes the expected outcome.
-- [ ] **A2.4 Verify** · `npm test -- tests/nim.test.ts tests/investigate.test.ts`. Use a no-budget control and synthetic timeout before headers. Assert no writes. Never attribute the invented partial substring to the live model.
-- [ ] **A2.5 Close** · Apply the closing checks above. Link the run, negative control, review and outstanding gaps here.
+- [x] **A2.1 Reproduce** · Repeat fresh vegetarian Bengaluru “Show me Kadai Paneer under 300”. Recreate missing nested in args, misplaced exclude_allergens then diet, partial quote 300, exact lt, wrong lte and empty observations separately.
+- [x] **A2.2 Check the boundary** · Run `npm test -- tests/investigate.test.ts tests/nim.test.ts -t "A2"` and inspect the failed assertion or recorded negative control.
+- [x] **A2.3 Change or inspect** · Capture first call, repair, rejection stage and actual catalogue payload. Two malformed attempts yield invalid_decision, one correction, zero catalogue reads. Exact strict and inclusive yield max_price 299.99 and 300. Preserve partial-quote clarification as historical evidence when C2 changes the expected outcome.
+- [x] **A2.4 Verify** · `npm test -- tests/nim.test.ts tests/investigate.test.ts`. Use a no-budget control and synthetic timeout before headers. Assert no writes. Never attribute the invented partial substring to the live model.
+- [x] **A2.5 Close** · Apply the closing checks above. [A2 run, controls and gaps](../../local-verification.md#a2-lightning-boundary-characterization).
 
-- [ ] **Phase check** · Reproduce or account for each prior symptom on this exact tree. No feature edits yet.
+- [x] **Phase check** · Reproduce or account for each prior symptom on this exact tree. [Scoped results and unrecoverable live details](../../local-verification.md#a2-lightning-boundary-characterization). No feature edits.
 
 ## B · Interpretation before policy
 
@@ -130,8 +130,8 @@ Card IDs use a letter and digit. F1–F20 refer only to Notebook feedback. Histo
 
 - [ ] **C1.1 Reproduce** · Capture generic and Lightning request bodies. Probe wrong nesting, null, extra action, empty strings, stringified containers, wrong missing enum, useful query and cuisine or spice refinements.
 - [ ] **C1.2 Check the boundary** · Run `npm test -- tests/nim.test.ts -t "C1"` and inspect the failed assertion or recorded negative control.
-- [ ] **C1.3 Change or inspect** · Derive a strict modelSearch schema from the existing search definition with query, cuisine, min_rating, min_spice_level, max_spice_level and limit for Lightning. Preserve the generic decision union and its existing nested Jain-conflict clarification test. Ensure the Lightning parser rejects fields absent from its own transmitted tool before shared validation. Keep verified identity, profile and active constraints server-owned. Explain each action, scope, failure and partial results. Validate the selected action locally before dispatch. Preserve both adapters and the five decisions.
-- [ ] **C1.4 Verify** · `npm test -- tests/nim.test.ts tests/genie.test.ts tests/investigate.test.ts`. Check transmitted schemas and runtime separately. Preserve trusted applied limits after repair. Verify single native function, conflicting calls and injection isolation. Do not claim provider-side enforcement from mocks.
+- [ ] **C1.3 Change or inspect** · Derive a strict modelSearch schema from the existing search definition with query, cuisine, min_rating, min_spice_level, max_spice_level and limit for Lightning. Preserve the generic decision union and its existing nested Jain-conflict clarification test. Ensure the Lightning parser rejects fields absent from its own transmitted tool before shared validation. Keep verified identity, profile and active constraints server-owned. Explain each action, scope, failure and partial results. Validate the selected action locally before dispatch. Preserve both adapters and the five decisions. Classify rejections with allowlisted field paths and actionable hints. Distinguish a misplaced missing category from server-owned filters. Never echo unknown keys, arbitrary values, user text, credentials or menu instructions.
+- [ ] **C1.4 Verify** · `npm test -- tests/nim.test.ts tests/genie.test.ts tests/investigate.test.ts`. Check transmitted schemas and runtime separately. Preserve trusted applied limits after repair. Verify single native function, conflicting calls and injection isolation. Do not claim provider-side enforcement from mocks. Replay A2 malformed fields on both adapters. Check the safe diagnostic category, supported correction and redaction of malicious keys.
 - [ ] **C1.5 Close** · Apply the closing checks above. Link the run, negative control, review and outstanding gaps here.
 
 ### C2 · Separate known citations from independent concerns
@@ -150,8 +150,8 @@ Card IDs use a letter and digit. F1–F20 refer only to Notebook feedback. Histo
 
 - [ ] **C3.1 Reproduce** · Inject a supported cashew concern then an omitted observation, malformed retry, repeated read, stream truncation, abort while queued, HTTP 429, 503 with Retry-After and deadline exhaustion.
 - [ ] **C3.2 Check the boundary** · Run `npm test -- tests/investigate.test.ts tests/nim.test.ts -t "C3"` and inspect the failed assertion or recorded negative control.
-- [ ] **C3.3 Change or inspect** · Accumulate supported concerns within Review. Invalidate affected candidates after new evidence. Return unresolved concerns to chat on every exit including stop. Preserve existing shared NIM queue and limits. Reject incomplete output. Keep transport, invalid_decision, insufficient_evidence and correction counts distinct.
-- [ ] **C3.4 Verify** · `npm test -- tests/investigate.test.ts tests/nim.test.ts tests/genie.test.ts`. Assert four attempts, three investigative reads and one correction are ceilings, no hidden retry or write, no call for an expired waiter, trace reconciles reported usage and missing usage remains unknown.
+- [ ] **C3.3 Change or inspect** · Accumulate supported concerns within Review. Invalidate affected candidates after new evidence. Return unresolved concerns to chat on every exit including stop. Preserve existing shared NIM queue and limits. Reject incomplete output. Keep transport, invalid_decision, insufficient_evidence and correction counts distinct. Replace the generic correction where a verified C1 category exists. Give one targeted hint for the rejected decision, preserve concerns and use a safe generic fallback for unknown failures.
+- [ ] **C3.4 Verify** · `npm test -- tests/investigate.test.ts tests/nim.test.ts tests/genie.test.ts`. Assert four attempts, three investigative reads and one correction are ceilings, no hidden retry or write, no call for an expired waiter, trace reconciles reported usage and missing usage remains unknown. Inspect the actual second provider request for safe targeted feedback on the A2 nesting failures. Verify successful correction and repeated failure, no retry on transport or unresolved safety and no increase in budgets. Measure live benefit separately in H3.
 - [ ] **C3.5 Close** · Apply the closing checks above. Link the run, negative control, review and outstanding gaps here.
 
 - [ ] **Phase check** · Diff both provider schemas and actual MCP payloads. Verify P3 and P4 limits under failures.

@@ -90,9 +90,9 @@ The user authorized phased local implementation on 22 December 2026. **Tasks 1鈥
 
 ## Next chat 路 Lightning budget investigation
 
-**Current handoff 路 approved plan, A1 baseline only.** Start with the [consolidated design](docs/superpowers/specs/2026-12-23-genie-restrictions-design.md) and [module checklist](docs/superpowers/plans/2026-12-23-genie-restrictions.md). The decisions below supersede the earlier open choices. The original observations remain evidence. The user approved the plan and all four defaults. Stop after A1 for discussion before A2. Keep batch isolation separate and the private 24 sealed.
+**Current handoff 路 Phase A verified, pause before B1.** The user approved the [design and four defaults](docs/superpowers/specs/2026-12-23-genie-restrictions-design.md) and [module checklist](docs/superpowers/plans/2026-12-23-genie-restrictions.md). Local Git checkpoint `18e7482` includes the reviewed prototype and A1. [A2 evidence](docs/local-verification.md#a2-lightning-boundary-characterization) covers 20 new tests on top of that commit, with 230/230 offline passes. Wrong nesting, clarification on partial evidence and a pre-header stall were isolated with scripted responses. The original live substring and remote timeout cause are unknown. No fixes authorized. Discuss findings before proceeding. Keep batch isolation separate and the private 24 sealed.
 
-**A1 complete, 23 December 2026.** [Run and exact local inputs](docs/local-verification.md#a1-local-baseline) 路 Typecheck and production build passed. Offline suite passed 210/210 across 16 files. No application change. HEAD alone lacks the local NIM prototype. A2 is pending discussion.
+**A1 complete, 23 December 2026.** [Run and exact local inputs](docs/local-verification.md#a1-local-baseline) 路 Typecheck and production build passed. Offline suite passed 210/210 across 16 files. No application change. The handoff below describes the earlier pre-checkpoint state at 7600ebb.
 
 **Handoff on 23 December 2026.** Start in the existing `codex/genie-investigation` working tree at `7600ebb`. The NVIDIA prototype and follow-up tests are local changes. Inspect `git status` and `git diff` first. Include the untracked [NIM adapter](server/genie/nim.ts) and [adapter tests](tests/nim.test.ts) in the review. A fresh checkout of that commit alone omits this work. The default remains offline.
 

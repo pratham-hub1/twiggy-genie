@@ -113,7 +113,7 @@ The [NIM adapter](server/genie/nim.ts) serializes requests to the NVIDIA chat co
 
 For Lightning the model chooses among five typed functions. The function name identifies the decision. Arguments cannot override it. The [same validator](server/genie/decisions.ts) checks the reconstructed decision before investigation. The model has no payment, placement or direct cart tool. See the [prototype observations](docs/local-verification.md#nvidia-prototype-smoke-test).
 
-**Restriction evidence today.** The [permission parser](server/genie/permission.ts) identifies spans and normalized limits. [Investigation](server/genie/investigate.ts) gives each recognized span a reference for candidate proposals. Separately, model-reported restrictions must match the current turn and the exact recognized source text and value. A mismatch can trigger clarification before a search. The [reference-based alternative](docs/genie-review-evidence.md#lightning-budget-evidence-review) is under discussion. The current validator remains unchanged.
+**Restriction evidence today.** The [permission parser](server/genie/permission.ts) identifies spans and normalized limits. [Investigation](server/genie/investigate.ts) gives each recognized span a reference for candidate proposals. Separately, model-reported restrictions must match the current turn and the exact recognized source text and value. A mismatch can trigger clarification before a search. The [A2 controls](docs/local-verification.md#a2-lightning-boundary-characterization) distinguish accepted actions from dispatched reads. The approved reference design is pending implementation.
 
 ### Development evaluation
 
