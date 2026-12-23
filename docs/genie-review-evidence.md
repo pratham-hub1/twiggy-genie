@@ -181,6 +181,8 @@ For each city use the mean restaurant latitude and longitude rounded to five dec
 
 ## The missing fourth dish
 
+**D1 follow-up.** [Authenticated checks](local-verification.md#d1-search-coverage) reproduced the three ₹186 samples. With no existing lines the per-unit limit already let both policies find the ₹148 dish. With ₹148 retained and two additional portions under ₹450, a full menu established the ₹444 basket. A correction followed by a valid request for that menu exposed a different failure. The reservation rule repeated all three sample dishes. Keeping the exact requested venue’s menu restored the witness without another attempt. F2 guides the next read and F16 limits what can be concluded if the read fails.
+
 At open Bengaluru restaurant R079, take a vegetarian profile with no exclusions, no existing items and a strict ₹300 cap. The first three eligible single units D1951, D1952 and D1954 cost ₹186 each. Two of any one cost ₹372. D1955 is ₹148, so two cost ₹296. With that restaurant's three-row projection the isolated `find` exercise returned no options. With the complete eligible menu it returned D1955. This fixes the input evidence for a regression. It does not claim what the full HTTP fallback would show for other restaurants.
 
 **Finite comparison.** Enumerate each of the 111 open restaurants and each whole-rupee strict cap from 1 through 1,000. Use the same vegetarian profile, menu ID order and quantity two. There are 111,000 restaurant-cap pairs. For each menu compare these predicates on integer paise prices p and cap B.

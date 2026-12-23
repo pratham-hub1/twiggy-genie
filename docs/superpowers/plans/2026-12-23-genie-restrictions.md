@@ -10,7 +10,7 @@
 
 **Spec:** [Consolidated design](../specs/2026-12-23-genie-restrictions-design.md) · [decisions](../../../Notebook.md#c2-and-b-discussion-checkpoint) · [findings](../../genie-review-evidence.md#c2-and-b-design-review)
 
-**Status** · Plan and all four defaults approved. Phases A, B and C verified locally at their planned scope. Stop for discussion before D1. L2 dispatcher failures remain open. This extension sits after [Task 8.5](2026-12-21-genie-investigation.md#execution-checkpoint). Earlier checked work stays historical. Do not advance 8.6–8.9 from this document.
+**Status** · Plan and all four defaults approved. Phases A, B, C and card D1 verified locally at their planned scope. Stop for discussion before D2. L2 dispatcher failures remain open. This extension sits after [Task 8.5](2026-12-21-genie-investigation.md#execution-checkpoint). Earlier checked work stays historical. Do not advance 8.6–8.9 from this document.
 
 ## Global Constraints
 
@@ -32,7 +32,7 @@
 
 ## Using the checklist
 
-**Next pending** · D1, after the C3 discussion. Work on one numbered card at a time. Split its examples into separate test cycles. Run the named test file with `npm test -- tests/<name>.test.ts -t "<case ID>"` using the card ID in new test names. For a regression, record the expected assertion failure before editing. A loader failure or zero discovered tests is not a reproduction. When an existing check already passes, record a characterization and use a negative control. Do not manufacture a red failure. No production edits for a passing characterization.
+**Next pending** · D2, after the D1 discussion. Work on one numbered card at a time. Split its examples into separate test cycles. Run the named test file with `npm test -- tests/<name>.test.ts -t "<case ID>"` using the card ID in new test names. For a regression, record the expected assertion failure before editing. A loader failure or zero discovered tests is not a reproduction. When an existing check already passes, record a characterization and use a negative control. Do not manufacture a red failure. No production edits for a passing characterization.
 
 **Closing a card** · Save the observed red and green results, case IDs, seed, runtime, revision plus local diff, exact commands, exits, counts, skips and residual risk in [local verification](../../local-verification.md). Link the evidence beside its last box. Check the negative case, preserved legacy behavior and consumer boundary independently. Update [proofs](../../genie-investigation-proofs.md), [matrix](../../correctness-plan.md#verification-matrix), [Notebook](../../../Notebook.md), original plan checkpoint and affected contracts/guides. Review only the intended diff, run `git diff --check`, and isolate the task in a commit when authorized. No blanket staging. Keep blocked boxes open. Mark observations Pass, Fail, Open or Unexercised with scope. A card closes only with evidence for every step. A phase closes only after its integration check. Do not turn this draft into a completion report.
 
@@ -162,11 +162,11 @@ Card IDs use a letter and digit. F1–F20 refer only to Notebook feedback. Histo
 
 **Files** · Modify server/genie/evidence.ts, options.ts, investigate.ts and tests/evidence.test.ts, tests/investigate.test.ts.
 
-- [ ] **D1.1 Reproduce** · Exercise R079 where the fourth dish is affordable as a pair. Compare partial samples, missing restaurant, targeted menu, interrupted menu and a closed restaurant. Check ₹120 retained plus two ₹90 portions.
-- [ ] **D1.2 Check the boundary** · Run `npm test -- tests/evidence.test.ts tests/investigate.test.ts -t "D1"` and inspect the failed assertion or recorded negative control.
-- [ ] **D1.3 Change or inspect** · Keep EvidenceLedger owner and turn scoped. Derive unitCeiling in paise from the projected retained basket, excluding only the replaced line. Track coverage per query and full menu. Reserve the last available read for the original target under the existing budget. Let the model choose further useful reads.
-- [ ] **D1.4 Verify** · `npm test -- tests/evidence.test.ts tests/investigate.test.ts tests/catalogue.test.ts`. ₹300 strict fails, inclusive passes. Zero reads, partial evidence and a provisional filter never prove global absence. No forced addition or fabricated stock claim.
-- [ ] **D1.5 Close** · Apply the closing checks above. Link the run, negative control, review and outstanding gaps here.
+- [x] **D1.1 Reproduce** · Exercise R079 where the fourth dish is affordable as a pair. Compare partial samples, missing restaurant, targeted menu, interrupted menu and a closed restaurant. Check ₹120 retained plus two ₹90 portions.
+- [x] **D1.2 Check the boundary** · Run `npm test -- tests/evidence.test.ts tests/investigate.test.ts -t "D1"` and inspect the failed assertion or recorded negative control.
+- [x] **D1.3 Change or inspect** · Keep EvidenceLedger owner and turn scoped. Derive unitCeiling in paise from the projected retained basket, excluding only the replaced line. Track coverage per query and full menu. Reserve the last available read for the original target under the existing budget. Let the model choose further useful reads.
+- [x] **D1.4 Verify** · `npm test -- tests/evidence.test.ts tests/investigate.test.ts tests/catalogue.test.ts`. ₹300 strict fails, inclusive passes. Zero reads, partial evidence and a provisional filter never prove global absence. No forced addition or fabricated stock claim.
+- [x] **D1.5 Close** · Apply the closing checks above. [D1 coverage, basket arithmetic and remaining limits](../../local-verification.md#d1-search-coverage).
 
 ### D2 · Verify meaningful ranking and alternatives
 

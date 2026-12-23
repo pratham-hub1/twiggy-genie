@@ -4,13 +4,13 @@ import { verifiedRules, resolveReview } from "./restrictions.js";
 import { type Cart } from "../cart/policy.js";
 import { tighten, IncompatibleLimits } from "../cart/limits.js";
 import { search, type Limits } from "../catalogue/service.js";
-import { paise } from "../values.js";
 import type { Call } from "./client.js";
 import { relevance, targetFor } from "./relevance.js";
 import { projectOffer } from "./options.js";
 import {
   EvidenceLedger,
-  unitCeiling,
+  basketCeiling,
+  checksTarget,
   type Binding,
   type Offer,
 } from "./evidence.js";
@@ -295,10 +295,15 @@ export async function investigate(input: Investigation): Promise<Resolution> {
         true,
       );
     const rules = facts.map((f) => ({ ...f, ref: randomUUID() }));
-    const cap = limits.budget;
-    const max = cap
-      ? unitCeiling(paise(cap.amount), 0, units, cap.operator === "lt") / 100
-      : undefined;
+    // Swaps stay at the current restaurant. A broader search must leave
+    // room for other restaurants, then reprice retained lines in projectOffer.
+    const retained = original
+      ? cart!.items.filter((l) => l.line_id !== original.line_id)
+      : [];
+    const ceiling = basketCeiling(limits.budget, units, retained);
+    const max = ceiling === undefined ? undefined : ceiling / 100;
+    const provisional =
+      review.provisional.length > 0 || review.preferences.length > 0;
     if (max !== undefined && max < 0) return stop("budget");
     function observe(r: Restaurant, dishes: Dish[], menu?: Menu) {
       const id = r.restaurant_id,
@@ -517,7 +522,14 @@ export async function investigate(input: Investigation): Promise<Resolution> {
         }
         // Spend the last available read on the customer's original target.
         // It counts toward the same limit and still needs a separate proposal.
-        if (reserved) {
+        // A requested full menu at the exact named venue already checks
+        // the target. Repeating a three-dish sample can hide the only fit.
+        const targetMenu =
+          d.action === "menu" &&
+          !!restaurant &&
+          restaurants.get(known.get(d.restaurant)!)?.name?.toLowerCase() ===
+            restaurant;
+        if (reserved && !targetMenu) {
           d = {
             action: "search",
             args: { query: name ?? restaurant, limit: 20 },
@@ -547,23 +559,18 @@ export async function investigate(input: Investigation): Promise<Resolution> {
           const result = await budget.bounded((signal) =>
             call("search_restaurants", f, signal),
           );
+          const filter = { ...f, quantity: units };
           ledger.cover({
             kind: "search",
-            filter: { ...f, quantity: units },
+            filter,
+            provisional,
             has_more: result.has_more,
             restaurants: result.restaurants.map((r) => r.restaurant_id),
           });
-          const targeted =
-            (needsTarget || scope.delegated) &&
-            f.query === (name ?? restaurant)?.toLowerCase() &&
-            f.cuisine === cuisine &&
-            !f.min_rating &&
-            f.max_price === max &&
-            f.min_spice_level === spice &&
-            f.max_spice_level === undefined;
+          const targeted = checksTarget(f, request, max, scope.delegated);
           targetChecked ||= targeted;
           const covers = targeted && !result.has_more;
-          if (targeted) complete = covers && !result.restaurants.length;
+          complete = targeted && !swap && ledger.covers(filter);
           unique =
             covers &&
             result.restaurants.length === 1 &&
@@ -585,18 +592,26 @@ export async function investigate(input: Investigation): Promise<Resolution> {
           )
             throw new Limit("no_progress");
           budget.read();
+          if (reserved) targetRead = budget.reads;
           tools.push("get_menu");
           const menu = await budget.bounded((signal) =>
             call("get_menu", { restaurant_id: id }, signal),
           );
-          if (id !== menu.restaurant.restaurant_id) throw new Limit("stale");
+          if (
+            id !== menu.restaurant.restaurant_id ||
+            menu.dishes.some((d) => d.restaurant_id !== id)
+          )
+            throw new Limit("stale");
           ledger.cover({
             kind: "menu",
+            open: menu.restaurant.is_open,
             filter: { restaurant_id: id, quantity: units, constraints: limits },
             has_more: false,
             restaurants: [id],
           });
           observe(menu.restaurant, menu.dishes, menu);
+          if (targetMenu && menu.restaurant.name.toLowerCase() === restaurant)
+            targetChecked = true;
           complete = false;
           unique = false;
           feedback = undefined;

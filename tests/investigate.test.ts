@@ -8,6 +8,7 @@ import { account } from "./helpers.js";
 import { connect, type Call } from "../server/genie/client.js";
 import { admit } from "../server/genie/permission.js";
 import { EvidenceLedger } from "../server/genie/evidence.js";
+import { find, projectOffer } from "../server/genie/options.js";
 import { nextDecision } from "../server/genie/provider.js";
 import { decision, TurnBudget } from "../server/genie/decisions.js";
 import {
@@ -218,6 +219,390 @@ test("target verification stays within the remaining attempts after a correction
   }
 });
 
+const venue79 = "Spice Kitchen 79";
+test("D1 only the replaced line leaves the basket and fresh menu prices govern both caps", async () => {
+  const { p } = await account();
+  const session = await connect(p.owner, () => {});
+  try {
+    await session.call("add_to_cart", { dish_id: "D1951", quantity: 1 });
+    const { cart } = await session.call("add_to_cart", {
+      dish_id: "D1952",
+      quantity: 2,
+    });
+    const data = await session.call("get_menu", { restaurant_id: "R079" });
+    const kept = data.dishes.find((d) => d.dish_id === "D1951")!;
+    const next = data.dishes.find((d) => d.dish_id === "D1955")!;
+    kept.price = 120;
+    next.price = 90;
+    const proposal = (operator: "lt" | "lte", replace?: string) =>
+      projectOffer(
+        data.restaurant,
+        next,
+        2,
+        { budget: { amount: 300, operator } },
+        cart,
+        data,
+        replace,
+      );
+    expect(proposal("lt", "D1952")).toBeUndefined();
+    expect(proposal("lte", "D1952")).toMatchObject({
+      basket_total: 300,
+      total: 180,
+    });
+    expect(proposal("lte")).toBeUndefined();
+    next.price = 89.99;
+    expect(proposal("lt", "D1952")).toMatchObject({ basket_total: 299.98 });
+    kept.restaurant_id = "R025";
+    expect(proposal("lte", "D1952")).toBeUndefined();
+  } finally {
+    await session.close();
+  }
+});
+test.each(["provisional", "lower model cap", "extra rating", "confirmed"])(
+  "D1 offline %s empty result",
+  async (variant) => {
+    const input = setup(
+      variant === "provisional" ? "show Kadai Paneer 300 rs mein" : under,
+    );
+    const { reads } = noMatches(input);
+    const answer = await find(
+      input.call,
+      {
+        action: "find",
+        filters: {
+          limit: 20,
+          ...(variant === "lower model cap"
+            ? { max_price: 180 }
+            : variant === "extra rating"
+              ? { min_rating: 4 }
+              : {}),
+        },
+      },
+      input.binding.scope.limits,
+      null,
+      input.binding,
+    );
+    expect(reads.length).toBeGreaterThan(0);
+    expect(answer.complete).toBe(variant === "confirmed");
+  },
+);
+const pair79 = "show 2 portions from " + venue79;
+const absent = { ...base, action: "stop", reason: "proven_absence" };
+test.each([
+  "300 rs mein",
+  "teen sau se zyada nahi",
+  "under 300 each",
+  "under 300 preferred",
+])("D1 empty search for %s cannot prove absence", async (phrase) => {
+  const input = setup("show Kadai Paneer " + phrase);
+  const { reads } = noMatches(input);
+  input.provider = async ({ input: ctx }) =>
+    decision.parse(
+      reads.length
+        ? absent
+        : {
+            ...search,
+            args: { query: (ctx.scope as { target: string }).target },
+          },
+    );
+  expect((await investigate(input)).trace).toMatchObject({
+    reason: "invalid_decision",
+    reads: 1,
+    corrections: 1,
+  });
+});
+test.each(["zero", "omitted restaurant", "narrow", "exact", "later partial"])(
+  "D1 %s search proof",
+  async (variant) => {
+    const input = setup(under);
+    let count = 0;
+    input.call = (async () => ({
+      ...empty,
+      has_more: variant === "omitted restaurant" || count > 1,
+    })) as Call;
+    input.provider = async () => {
+      if (variant === "zero") return decision.parse(absent);
+      if (!count++) {
+        return decision.parse({
+          ...search,
+          args: {
+            query: "Kadai Paneer",
+            ...(variant === "narrow" ? { min_rating: 4 } : {}),
+          },
+        });
+      }
+      if (variant === "later partial" && count === 2)
+        return decision.parse({
+          ...search,
+          args: { query: "Kadai Paneer", limit: 20 },
+        });
+      return decision.parse(absent);
+    };
+    const result = await investigate(input);
+    expect(result).toMatchObject({
+      kind: "stop",
+      reason: variant === "exact" ? "proven_absence" : "invalid_decision",
+      trace: {
+        reads: variant === "zero" ? 0 : variant === "later partial" ? 2 : 1,
+      },
+    });
+  },
+);
+test.each([
+  "open",
+  "closed",
+  "interrupted",
+  "wrong restaurant",
+  "foreign dish",
+  "last read",
+  "sample only",
+] as const)("D1 R079 retained line and %s menu evidence", async (variant) => {
+  const { p } = await account();
+  const input = setup(pair79 + " under 450");
+  const session = await connect(p.owner, () => {}, input.budget);
+  try {
+    const { cart } = await session.call("add_to_cart", {
+      dish_id: "D1955",
+      quantity: 1,
+    });
+    input.cart = cart;
+    input.binding = {
+      ...input.binding,
+      owner: p.owner,
+      version: cart.cart_id + "/" + cart.revision,
+      scope: admit(input.text, cart),
+    };
+    input.ledger = new EvidenceLedger(input.binding);
+    const samples: string[] = [];
+    input.call = (async (name, args, signal) => {
+      if (name === "get_menu" && variant === "interrupted")
+        throw Error("interrupted");
+      const data = await session.call(name, args, signal);
+      if ("restaurants" in data)
+        samples.push(
+          ...data.restaurants.flatMap((r) =>
+            r.matching_dishes.map((d) => d.dish_id),
+          ),
+        );
+      if ("dishes" in data) {
+        if (variant === "closed") data.restaurant.is_open = false;
+        if (variant === "wrong restaurant")
+          data.restaurant.restaurant_id = "R025";
+        if (variant === "foreign dish") data.dishes[0].restaurant_id = "R025";
+      }
+      return data;
+    }) as Call;
+    const recovery = variant === "last read";
+    let i = 0;
+    const samplesByAttempt: boolean[][] = [];
+    input.provider = async ({ input: ctx }) => {
+      const { restaurants, candidates, coverage } = ctx as {
+        restaurants: { ref: string }[];
+        candidates: { ref: string; dish_id: string }[];
+        coverage: { samples: boolean }[];
+      };
+      samplesByAttempt.push(coverage.map((c) => c.samples));
+      if (!i++)
+        return decision.parse({
+          ...search,
+          args: { query: venue79, ...(recovery ? { min_rating: 1 } : {}) },
+        });
+      if (variant === "sample only") return decision.parse(absent);
+      if (recovery && i === 2) return decision.parse(menu("invented"));
+      if (i === (recovery ? 3 : 2))
+        return decision.parse(menu(restaurants[0].ref));
+      if (variant !== "open" && !recovery) return decision.parse(absent);
+      const d = candidates.find((c) => c.dish_id === "D1955");
+      return decision.parse(
+        d
+          ? pick(
+              d.ref,
+              2,
+              c2Rules(ctx).map((r) => r.ref),
+            )
+          : stopped,
+      );
+    };
+    const result = await investigate(input);
+    expect(samples).toEqual(["D1951", "D1952", "D1954"]);
+    const history = input.ledger.summary();
+    expect(history.map((o) => o.kind)).toEqual(
+      ["open", "closed", "last read"].includes(variant)
+        ? ["search", "menu"]
+        : ["search"],
+    );
+    if (variant === "open" || recovery) {
+      expect(samplesByAttempt.at(-1)).toEqual([true, false]);
+      expect(result).toMatchObject({
+        kind: "offers",
+        offers: [{ dish_id: "D1955", quantity: 2, basket_total: 444 }],
+        trace: {
+          reads: 2,
+          attempts: recovery ? 4 : 3,
+          corrections: Number(recovery),
+          ...(recovery ? { targetRead: 2 } : {}),
+        },
+      });
+      expect(input.ledger.covers(history[1].filter)).toBe(true);
+    } else {
+      expect(result).toMatchObject({
+        kind: "stop",
+        reason:
+          variant === "interrupted"
+            ? "transport"
+            : variant === "wrong restaurant" || variant === "foreign dish"
+              ? "stale"
+              : "invalid_decision",
+      });
+      if (variant === "closed")
+        expect(input.ledger.covers(history[1].filter)).toBe(false);
+    }
+    expect((await session.call("view_cart")).cart).toMatchObject({
+      revision: cart.revision,
+      total: 148,
+    });
+  } finally {
+    await session.close();
+  }
+});
+test.each(["offline", "scripted"])(
+  "D1 R079 fourth dish survives a real signed-in %s pair request",
+  async (policy) => {
+    const { p, agent } = await account();
+    const session = await connect(p.owner, () => {}, new TurnBudget());
+    const fake =
+      policy === "scripted"
+        ? await scripted((ctx, i) => {
+            if (!i) return stream({ ...search, args: { query: venue79 } });
+            const chosen = ctx.candidates.find(
+              (d: any) => d.dish_id === "D1955",
+            );
+            return stream(
+              chosen
+                ? pick(
+                    chosen.ref,
+                    2,
+                    c2Rules(ctx).map((r) => r.ref),
+                  )
+                : stopped,
+            );
+          })
+        : undefined;
+    try {
+      const sample = await session.call("search_restaurants", {
+        query: venue79,
+        constraints: { budget: { amount: 300, operator: "lt" } },
+      });
+      expect(sample.has_more).toBe(false);
+      expect(
+        sample.restaurants[0].matching_dishes.map((d) => [d.dish_id, d.price]),
+      ).toEqual([
+        ["D1951", 186],
+        ["D1952", 186],
+        ["D1954", 186],
+      ]);
+      const response = await agent
+        .post("/api/chat")
+        .set("Origin", "http://127.0.0.1:3000")
+        .send({ text: pair79 + " under 300", event_id: crypto.randomUUID() })
+        .expect(200);
+      const events = response.text
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line));
+      const done = events.at(-1);
+      expect(done).toMatchObject({ outcome: "choice", cart: null });
+      expect(done.options).toContainEqual(
+        expect.objectContaining({
+          dish_id: "D1955",
+          quantity: 2,
+          basket_total: 296,
+        }),
+      );
+      expect(
+        events.filter((e) => e.type === "tool").map((e) => e.name),
+      ).toEqual(["view_cart", "search_restaurants", "view_cart"]);
+      expect((await session.call("view_cart")).cart).toBeNull();
+    } finally {
+      fake?.close();
+      await session.close();
+    }
+  },
+);
+
+test.each(["abstain", "false absence", "offline menu"])(
+  "D1 signed-in retained R079 %s cannot fabricate stock or edit the cart",
+  async (variant) => {
+    const { p, agent } = await account();
+    const session = await connect(p.owner, () => {});
+    const offline = variant === "offline menu";
+    const fake = offline
+      ? undefined
+      : await scripted((_, i) =>
+          stream(
+            !i
+              ? { ...search, args: { query: venue79 } }
+              : variant === "abstain"
+                ? stopped
+                : absent,
+          ),
+        );
+    try {
+      const { cart } = await session.call("add_to_cart", {
+        dish_id: "D1955",
+        quantity: 1,
+      });
+      const response = await agent
+        .post("/api/chat")
+        .set("Origin", "http://127.0.0.1:3000")
+        .send({ text: pair79 + " under 450", event_id: crypto.randomUUID() })
+        .expect(200);
+      const events = response.text
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line));
+      const done = events.at(-1);
+      expect(done.text).not.toMatch(
+        /out of stock|sold out|no eligible|not available/i,
+      );
+      if (offline) {
+        expect(done.options).toContainEqual(
+          expect.objectContaining({
+            dish_id: "D1955",
+            quantity: 2,
+            basket_total: 444,
+          }),
+        );
+      } else {
+        expect(done.options).toBeUndefined();
+        expect(done.investigation).toMatchObject({
+          reads: 1,
+          reason:
+            variant === "abstain"
+              ? "insufficient_evidence"
+              : "invalid_decision",
+          corrections: Number(variant === "false absence"),
+        });
+        expect(done.text).toMatch(/couldn't verify/);
+      }
+      expect(
+        events.filter((e) => e.type === "tool").map((e) => e.name),
+      ).toEqual([
+        "view_cart",
+        "search_restaurants",
+        ...(offline ? ["get_menu"] : []),
+        "view_cart",
+      ]);
+      expect((await session.call("view_cart")).cart).toMatchObject({
+        revision: cart.revision,
+        total: 148,
+      });
+    } finally {
+      fake?.close();
+      await session.close();
+    }
+  },
+);
 test("C3 malformed repair carries a new allergy and the pending budget together", async () => {
   const input = setup(missed);
   const { reads, writes } = noMatches(input);

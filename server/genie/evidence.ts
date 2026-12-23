@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { Scope } from "./permission.js";
+import type { Limits, search } from "../catalogue/service.js";
+import type { z } from "zod";
+import type { Discovery } from "./relevance.js";
 import { paise } from "../values.js";
 
 export function unitCeiling(
@@ -21,6 +24,25 @@ export function unitCeiling(
 }
 
 type Line = { dish_id: string; quantity: number; unit_price: number };
+// A cross-restaurant search can still lead to a switch (nothing retained).
+// Once the restaurant is fixed, pass only the lines that will actually stay.
+export function basketCeiling(
+  budget: Limits["budget"],
+  units: number,
+  retained: Line[],
+) {
+  if (!budget) return;
+  const subtotal = retained.reduce(
+    (sum, line) => sum + paise(line.unit_price) * line.quantity,
+    0,
+  );
+  return unitCeiling(
+    paise(budget.amount),
+    subtotal,
+    units,
+    budget.operator === "lt",
+  );
+}
 export type TimedLine = Line & { minutes: number };
 export function projectBasket(
   current: TimedLine[],
@@ -67,15 +89,37 @@ export type Binding = {
   owner: string;
   turn: string;
   version: string;
+  destinationRevision?: string;
   scope: Scope;
 };
 type Filter = Record<string, unknown>;
+// Both policies may refine a search for discovery. Only a request covering
+// the original predicates can support a negative conclusion.
+export function checksTarget(
+  f: z.output<typeof search>,
+  target: Discovery,
+  max: number | undefined,
+  delegated: boolean,
+) {
+  const { dish, venue, cuisine, minSpice = 0 } = target;
+  return (
+    !!(dish || venue || cuisine || minSpice || delegated) &&
+    !f.city &&
+    f.query === (dish ?? venue)?.toLowerCase() &&
+    f.cuisine === cuisine &&
+    !f.min_rating &&
+    f.max_price === max &&
+    (f.min_spice_level ?? 0) === minSpice &&
+    f.max_spice_level === undefined
+  );
+}
 type Coverage = {
-  kind: "search" | "menu";
   filter: Filter;
   has_more: boolean;
   restaurants: string[];
-};
+} & (
+  { kind: "search"; provisional?: boolean } | { kind: "menu"; open: boolean }
+);
 type Fact = { dish_id: string; price: number };
 export class EvidenceLedger<T extends Fact = Fact> {
   private readonly facts = new Map<
@@ -84,8 +128,8 @@ export class EvidenceLedger<T extends Fact = Fact> {
   >();
   private readonly observations: Coverage[] = [];
   private readonly binding: Binding;
-  constructor(binding: Binding) {
-    this.binding = structuredClone(binding);
+  constructor(private readonly current: Binding) {
+    this.binding = structuredClone(current);
   }
   record(read: number, restaurant: string, fact: T) {
     const ref = randomUUID();
@@ -107,14 +151,27 @@ export class EvidenceLedger<T extends Fact = Fact> {
     this.observations.push(structuredClone(observation));
   }
   covers(filter: Filter) {
-    return this.observations.some(
-      (o) =>
-        !o.has_more &&
-        isDeepStrictEqual(filter, o.filter) &&
-        (o.kind === "search"
-          ? o.restaurants.length === 0
-          : o.restaurants.length === 1 &&
-            filter.restaurant_id === o.restaurants[0]),
+    if (!this.matches(this.current)) return false;
+    const latest = this.observations.findLast((o) =>
+      isDeepStrictEqual(filter, o.filter),
+    );
+    if (!latest || latest.has_more !== false) return false;
+    if (latest.kind === "menu")
+      return (
+        latest.open &&
+        latest.restaurants.length === 1 &&
+        filter.restaurant_id === latest.restaurants[0]
+      );
+    // has_more describes restaurants. Even one returned restaurant carries
+    // only samples. An assumption or preference cannot certify absence.
+    return (
+      !latest.provisional &&
+      !latest.restaurants.length &&
+      !this.binding.scope.observations.some(
+        (o) =>
+          o.relationship !== "additional" ||
+          (o.field === "budget" && o.scope !== "basket"),
+      )
     );
   }
   summary() {

@@ -1,7 +1,7 @@
 import type { Call } from "./client.js";
 import type { Intent } from "./provider.js";
 import { normalize, type Limits } from "../catalogue/service.js";
-import { compare, passesDelivery } from "../catalogue/eta.js";
+import { passesDelivery } from "../catalogue/eta.js";
 import { paise, sameCuisine } from "../values.js";
 import type { Cart } from "../cart/policy.js";
 import type { tools } from "../mcp/tools.js";
@@ -9,7 +9,8 @@ import { relevance, targetFor } from "./relevance.js";
 import {
   EvidenceLedger,
   projectBasket,
-  unitCeiling,
+  basketCeiling,
+  checksTarget,
   type Offer,
   type TimedLine,
   type Binding,
@@ -67,6 +68,7 @@ export function projectOffer(
       const d = menu.dishes.find((x) => x.dish_id === line.dish_id);
       if (
         !d?.eta ||
+        d.restaurant_id !== r.restaurant_id ||
         d.eta.location_basis !== dish.eta.location_basis ||
         !permitted(d, limits)
       )
@@ -79,22 +81,15 @@ export function projectOffer(
       });
     }
   }
+  const ceiling = basketCeiling(limits.budget, quantity, current);
+  if (ceiling !== undefined && paise(dish.price) > ceiling) return;
   const result = projectBasket(current, {
     dish_id: dish.dish_id,
     quantity,
     unit_price: dish.price,
     minutes: dish.eta.minutes,
   });
-  if (
-    !result ||
-    (limits.budget &&
-      !compare(
-        paise(result.basket_total),
-        paise(limits.budget.amount),
-        limits.budget.operator,
-      ))
-  )
-    return;
+  if (!result) return;
   return {
     ...result,
     restaurant_id: r.restaurant_id,
@@ -140,30 +135,20 @@ export async function find(
   };
   let reads = 0,
     activeMenu: Menu | undefined;
+  const ceiling = basketCeiling(limits.budget, quantity, []);
+  const max_price =
+    ceiling === undefined
+      ? filters.max_price
+      : Math.min(filters.max_price ?? Infinity, ceiling / 100);
   const requestedFilter = {
     ...filters,
     query,
-    restaurant,
-    quantity,
+    max_price,
+    limit: 20,
     constraints: limits,
   };
-  function ceiling(retained: number) {
-    const budget = limits.budget;
-    const max = plan.filters?.max_price;
-    if (!budget) return max;
-    return Math.min(
-      max ?? Infinity,
-      unitCeiling(
-        paise(budget.amount),
-        retained,
-        quantity,
-        budget.operator === "lt",
-      ) / 100,
-    );
-  }
   async function search(q: string | undefined, alternatives = false) {
     const options: Offer[] = [];
-    const max_price = ceiling(0);
     if (
       reads >= 3 ||
       quantity < 1 ||
@@ -173,15 +158,12 @@ export async function find(
       return { options, more: true };
     const read = ++reads;
     const result = await call("search_restaurants", {
-      ...filters,
+      ...requestedFilter,
       query: q,
-      max_price,
-      limit: 20,
-      constraints: limits,
     });
     ledger.cover({
       kind: "search",
-      filter: { ...requestedFilter, query: q, max_price },
+      filter: { ...requestedFilter, query: q, quantity },
       has_more: result.has_more,
       restaurants: result.restaurants.map((r) => r.restaurant_id),
     });
@@ -192,9 +174,18 @@ export async function find(
       if (retained && !activeMenu) {
         if (reads >= 3) continue;
         reads++;
-        activeMenu = await call("get_menu", { restaurant_id: r.restaurant_id });
+        const observed = await call("get_menu", {
+          restaurant_id: r.restaurant_id,
+        });
+        if (
+          observed.restaurant.restaurant_id !== r.restaurant_id ||
+          observed.dishes.some((d) => d.restaurant_id !== r.restaurant_id)
+        )
+          return { options, more: true };
+        activeMenu = observed;
         ledger.cover({
           kind: "menu",
+          open: activeMenu.restaurant.is_open,
           filter: { restaurant_id: r.restaurant_id },
           has_more: false,
           restaurants: [r.restaurant_id],
@@ -208,20 +199,11 @@ export async function find(
         venue.rating < (plan.filters?.min_rating ?? 0)
       )
         continue;
-      const max =
-        menu && cart
-          ? ceiling(
-              cart.items.reduce((sum, l) => {
-                const item = menu.dishes.find((d) => d.dish_id === l.dish_id);
-                return sum + paise(item?.price ?? l.unit_price) * l.quantity;
-              }, 0),
-            )
-          : max_price;
       for (const dish of menu?.dishes ?? r.matching_dishes) {
         const match = relevance(request, venue, dish);
         if (!match || match.alternative !== alternatives) continue;
         if (
-          (max !== undefined && dish.price > max) ||
+          (max_price !== undefined && dish.price > max_price) ||
           dish.spice_level > (filters.max_spice_level ?? 5)
         )
           continue;
@@ -251,7 +233,13 @@ export async function find(
   }
   const { options: matches, more } = await search(query);
   if (matches.length) return { match: matches[0], matches, more };
-  const complete = ledger.covers({ ...requestedFilter, max_price: ceiling(0) });
+  const complete =
+    checksTarget(
+      requestedFilter,
+      target,
+      ceiling === undefined ? undefined : ceiling / 100,
+      binding.scope.delegated,
+    ) && ledger.covers({ ...requestedFilter, quantity });
   const words = query?.split(/\s+/).filter((w) => w.length >= 3) ?? [];
   let options: Offer[] = [];
   if (restaurant) {

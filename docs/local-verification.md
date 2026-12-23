@@ -1,5 +1,38 @@
 # Local verification
 
+## D1 search coverage
+
+**23 December 2026 · local inputs.** C3 checkpoint `bbb962d919b36482028acd1835242327fb81ec7f` on `codex/genie-investigation` includes 17 reviewed files. All eight [C3](#c3-failure-recovery) fingerprints matched. The first staging list omitted the verified NIM test. Amending the new local checkpoint included it and left the index and worktree clean. Windows, Node 24.16.0, npm 12.2.0, PostgreSQL 16.11 isolated loopback `_test`, seed and lock as [A1](#a1-local-baseline). GENIE_PROVIDER=offline with scripted provider responses and real local authenticated MCP. No inference charge, private evaluation, batch change, push or release.
+
+| Change from C3 | Git blob |
+| --- | --- |
+| [evidence.ts](../server/genie/evidence.ts) | `c43330238ab0b68e1d44657e7bc6101ef5a3a5ff` |
+| [investigate.ts](../server/genie/investigate.ts) | `b34503ada17ace012ac090c1ecc54350d997d71f` |
+| [options.ts](../server/genie/options.ts) | `68a6c2ebbfd2500548095822610af9c861dc4b60` |
+| [evidence.test.ts](../tests/evidence.test.ts) | `7f5e71cfaf35ae2f3b2abeb8f9fb606b3dd22aba` |
+| [investigate.test.ts](../tests/investigate.test.ts) | `09348a3bffc2133b98f40e650802b955ec4d63a2` |
+
+**D1.1–2 · Reproduction.** All focused cycles used `npm.cmd test -- tests/evidence.test.ts tests/investigate.test.ts -t D1`. The first run had a fixture initialization error, nine failures, two passes and four filtered (exit 1). Excluded this run from the reproduction. After correcting the fixture, 14 failed, 13 passed and 96 were filtered (exit 1). A changed owner, event, cart or destination still permitted a coverage lookup. Earlier empty results survived later partial observations. Four provisional, item-level or preferred budget variants produced false proven_absence decisions. Closed menu coverage also passed. Adding the offline and retained-restaurant controls produced 16 failures, 13 passes and 96 filtered (exit 1). The wrong restaurant’s retained dish was accepted at ₹299.98.
+
+**D1.3 · Focused cycles.** After binding and coverage checks and shared basket arithmetic, 29 passed and 96 were filtered (exit 0). A separate challenge exposed two unsupported offline negatives after tighter unit price or rating filters. A third failure repeated the same three R079 dishes on the last read despite the model requesting that venue’s menu (three failures, 31 passes, 96 filtered, exit 1). Sharing the original-query predicate and retaining a verified target menu fixed all three (34 passed, 96 filtered, exit 0).
+
+**D1.4 · Consumer boundary.** Under a vegetarian Bengaluru profile, local search for Spice Kitchen 79 with a strict ₹300 budget returned D1951, D1952 and D1954 at ₹186, with has_more false. Both signed-in policies already returned D1955 × 2 for ₹296 with quantity-aware filtering. With D1955 already in the cart and two more portions under ₹450, single-unit samples hid the affordable pair. A full menu verified ₹444 with the original ₹148 cart unchanged. The repaired final-read case used four attempts, one correction and two reads. A partial list, interrupted read, closed restaurant, wrong venue, foreign dish and unobserved restaurant could not establish global absence. A confirmed exhaustive empty control could. The consumer tests separately inspect the action sequence and the persisted basket.
+
+**Arithmetic and filter controls.** For a real MCP menu with prices changed in memory only, ₹120 retained plus 2 × ₹90 failed strict ₹300 and passed inclusive. At ₹89.99 the strict total passed at ₹299.98. Keeping the replaced line would fail. Local `.superpowers/sdd/2026-12-23-genie-restrictions/coverage-D1.ps1` ran `node --import tsx --input-type=module` on stdin (exit 0). Across additions, swaps and switches, two operators and quantities 1–100, all 41,382 ceiling comparisons agreed with projected basket totals. All 128 combinations of seven query changes matched the expected coverage decision. The existing 111,000 restaurant-cap comparisons cover the fixed seed only.
+
+**D1.5 · Final checks.** Each command below exited 0. The three-file run preceded three additional signed-in controls. The complete and final filtered runs include those controls. Skips only reflect the named test filter.
+
+| Command | Result |
+| --- | --- |
+| `npm.cmd run typecheck` | Pass |
+| `npm.cmd test -- tests/evidence.test.ts tests/investigate.test.ts tests/catalogue.test.ts` | 140/140 |
+| `npm.cmd run build` | Pass |
+| `npm.cmd test` | 592/592 in 17 files, 19:22:44 IST, 214.37 s |
+| `npm.cmd test -- tests/evidence.test.ts tests/investigate.test.ts -t D1` | 37 passed, 96 filtered |
+| Prettier check on five TypeScript files and `git diff --check` | Pass |
+
+**Review and limits.** Compared F2 and F16 against the catalogue’s pre-truncation predicates, both search consumers and stop conditions. Checked F6 binding changes, F15 strictness and F18 tool order independently. A full menu establishes local evidence under the MCP contract. A silently incomplete successful menu cannot be detected without additional service evidence. No result certifies stock or future availability. Language missed by both interpreters remains possible. D2 ranking, D3 comparisons, L2 dispatcher guards, live H3 and the independent F1–F20 sign-off remain open.
+
 ## C3 failure recovery
 
 **23 December 2026 · local inputs.** C2 checkpoint `615d708d014578817df7b3673eadc2b35062c212` on `codex/genie-investigation` includes the 18 reviewed files. All nine [C2](#c2-rule-references) fingerprints matched. The index and worktree were clean immediately after commit. Windows, Node 24.16.0, npm 12.2.0, PostgreSQL 16.11 isolated loopback `_test`, seed, dependencies and lock as [A1](#a1-local-baseline). GENIE_PROVIDER=offline with local scripted fixtures and intercepted provider fetches. No billed inference, private 24, release, batch changes or push.

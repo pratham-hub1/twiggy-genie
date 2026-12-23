@@ -75,6 +75,8 @@ The proof applies to constraints the server has received. An external assistant 
 
 [C3 failure recovery](local-verification.md#c3-failure-recovery) · P3–4, F5–7 and F12 cover signed-in warning retention, candidate revocation, targeted correction feedback, malformed retries, missing usage, queue cancellation and provider limits. Explicit abandonment remains separate from resolving individual fields. Real-provider usefulness remains open in H3.
 
+[D1 search coverage](local-verification.md#d1-search-coverage) · P2–3, F1–2, F6, F15–16 and F18 cover the R079 fourth dish, retained lines, strict and inclusive paise boundaries, current evidence, final read selection and partial or failed observations. Scoped absence requires an exhaustive original query. A menu applies to its own restaurant only. Independent feedback sign-off and live ranking checks remain open.
+
 [B4 command coverage](local-verification.md#b4-command-coverage) · P1, F3, F12 and F15–17 have direct coverage for command intent, count ambiguity, active limits and altered evidence. The signed-in consumer still accepts an implicit quantity and a one-character removal target. L2 must enforce the review gate before cart writes.
 
 [B3 timing review](local-verification.md#b3-timing-review) · P1, F3–4, F12 and F15–17 have direct duration, deadline, soft preference, correction and flexibility checks. Address, city-reference and absent basis were exercised. Comparison display, command coverage and locked revalidation remain pending.

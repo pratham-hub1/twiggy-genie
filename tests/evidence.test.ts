@@ -126,3 +126,80 @@ test("projections recompute retained, merged, swapped and switched lines", () =>
       ?.minutes,
   ).toBe(expectedMinutes(["D0602", "D0618"], "Bengaluru"));
 });
+
+function coverageFixture(text = "show Kadai Paneer under 300") {
+  const binding = {
+    owner: "owner",
+    turn: "event",
+    scope: admit(text, null),
+    version: "1",
+    destinationRevision: "0",
+  };
+  const ledger = new EvidenceLedger(binding);
+  const filter = { query: "kadai paneer", quantity: 1, max_price: 299.99 };
+  const empty = {
+    kind: "search" as const,
+    filter,
+    has_more: false,
+    restaurants: [] as string[],
+  };
+  return { binding, ledger, filter, empty };
+}
+test("D1 newer partial search supersedes old empty coverage for that query", () => {
+  const { ledger, filter, empty } = coverageFixture();
+  expect(ledger.covers(filter)).toBe(false);
+  ledger.cover(empty);
+  expect(ledger.covers(filter)).toBe(true);
+  ledger.cover({ ...empty, has_more: true, restaurants: ["R079"] });
+  expect(ledger.covers(filter)).toBe(false);
+});
+test.each(["owner", "turn", "version", "destinationRevision"] as const)(
+  "D1 coverage cannot survive changed %s",
+  (field) => {
+    const { ledger, binding, filter, empty } = coverageFixture();
+    ledger.cover(empty);
+    binding[field] = "different";
+    expect(ledger.covers(filter)).toBe(false);
+  },
+);
+test.each([
+  "300 rs mein",
+  "under 300 each",
+  "under 300 preferred",
+  "teen sau se zyada nahi",
+])("D1 provisional or soft %s cannot certify an empty search", (phrase) => {
+  const { ledger, filter, empty } = coverageFixture(
+    "show Kadai Paneer " + phrase,
+  );
+  ledger.cover(empty);
+  expect(ledger.covers(filter)).toBe(false);
+});
+test("D1 menu coverage is restaurant specific and samples never cover a menu", () => {
+  const { ledger, filter, empty } = coverageFixture();
+  const local = { restaurant_id: "R079", quantity: 2 };
+  ledger.cover({ ...empty, restaurants: ["R079"] });
+  expect(ledger.covers(filter)).toBe(false);
+  expect(ledger.covers(local)).toBe(false);
+  ledger.cover({
+    kind: "menu",
+    open: true,
+    filter: local,
+    has_more: false,
+    restaurants: ["R079"],
+  });
+  expect(ledger.covers(local)).toBe(true);
+  expect(ledger.covers({ ...local, restaurant_id: "R025" })).toBe(false);
+  expect(ledger.covers(filter)).toBe(false);
+});
+test("D1 retained 120 plus two 90 portions requires inclusive 300", () => {
+  const current = [
+    { dish_id: "kept", quantity: 1, unit_price: 120, minutes: 10 },
+    { dish_id: "old", quantity: 2, unit_price: 50, minutes: 15 },
+  ];
+  const offer = { dish_id: "next", quantity: 2, unit_price: 90, minutes: 10 };
+  expect(projectBasket(current, offer, { replace: "old" })?.basket_total).toBe(
+    300,
+  );
+  expect(unitCeiling(30000, 12000, 2, true)).toBe(8999);
+  expect(unitCeiling(30000, 12000, 2, false)).toBe(9000);
+});
