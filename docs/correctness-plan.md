@@ -69,6 +69,8 @@ The proof applies to constraints the server has received. An external assistant 
 
 ## Verification matrix
 
+[B1 source observations](local-verification.md#b1-source-observations) · F3–4, F12 and F15–17 have partial coverage for phrase retention, residual wording and read-only browsing with a stored cap. Conflict resolution, timing policy and consent remain open.
+
 [A2 characterization](local-verification.md#a2-lightning-boundary-characterization) · F4–F7, F10–F11, F14 and F16 have scoped evidence from signed-in scripted calls, independent seed checks, stored outcomes and simulated timeouts. This records existing failure behavior. Provider-enforced generation, generalization and new consent rules remain open.
 
 [A1 baseline](local-verification.md#a1-local-baseline) · Local typecheck, build and 210/210 offline tests passed on the recorded working tree. Clean reconstruction, live behavior and new design obligations remain open.

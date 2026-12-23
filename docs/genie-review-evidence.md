@@ -18,6 +18,8 @@ The [local record](local-verification.md#task-8-in-progress) maps each change to
 
 ## Lightning budget evidence review
 
+**B1 follow-up.** [Phrase-level probes](local-verification.md#b1-source-observations) separate missed evidence from a wrong decision. The older parser lost the preference in “₹300 preferred, maximum ₹350” and treated “is free” in “unless delivery is free” as an unknown allergen. Both the prior build and the extracted grammar exhibit the latter error. B1 preserves the full unresolved wording even if a preference overlaps it. For B2, pair the delivery condition with real peanuts and an unknown ingredient. Only remove a false food interpretation when the non-food context is independently established.
+
 **A2 follow-up.** [Signed-in reproductions and controls](local-verification.md#a2-lightning-boundary-characterization) at checkpoint `18e7482` plus tests distinguish three failure stages. Malformed arguments consume a correction before action acceptance. A valid action can still end in clarification without any search. A pre-header stall ends at the deadline with no usable decision. Omitted observations allow the server-parsed cap through. Preserve the exact, partial, wrong-operator and omission controls separately when reviewing C1 and C2. The corrective feedback is generic, so a second malformed attempt shows recovery failed in that script without establishing why a live model repeated it.
 
 This follow-up concerns the 23 December prototype. The original findings below retain their baseline scope. See the [trial log](local-verification.md#nvidia-prototype-smoke-test) for each outcome and the [handoff](../Notebook.md#next-chat--lightning-budget-investigation) for decision status.

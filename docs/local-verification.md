@@ -1,5 +1,37 @@
 # Local verification
 
+## B1 source observations
+
+**23 December 2026 · local inputs.** A2 checkpoint `6984d920f4a0f2fd02d4e4b25b6dee747aeabdc4` on `codex/genie-investigation` includes the C1/C3 correction criteria. Same Windows, Node 24.16.0, npm 12.2.0, PostgreSQL 16.11 isolated loopback `_test`, dependencies and seed as [A1](#a1-local-baseline). GENIE_PROVIDER=offline. Local B1 code and test Git blobs relative to A2 follow.
+
+| File | Blob |
+| --- | --- |
+| [permission.ts](../server/genie/permission.ts) | `eba29efc09979acfa1a83deb1eaa97c07a7596cd` |
+| [restrictions.ts](../server/genie/restrictions.ts) | `6b482ea0ca40622d154945e4b55c68196ee82973` |
+| [restrictions.test.ts](../tests/restrictions.test.ts) | `fcf7c03bd37f484c3e234eae41cd52de0ca4751c` |
+| [genie.test.ts](../tests/genie.test.ts) | `feabb3fc6e7c97863a315ee587921be97ac1b599` |
+
+**B1.1–2 · Fail on baseline.** With no cart and 12:00 UTC on 23 December, “200rs me under 15 mins kch dikhao” retained only the strict duration at [9,22). “teen sau se zyada nahi”, “affordable” and “₹250, actually ₹300” yielded no spans. Only the maximum survived in “₹300 preferred, maximum ₹350”. “not under ₹200” retained the positive cap. The unit command below failed all seven original cases on missing observations, then passed 7/7 after extraction.
+
+**B1.3–4 · Negative controls.** The combined command `npm.cmd test -- tests/restrictions.test.ts tests/genie.test.ts -t B1` first had 2 failures, 20 passes and 38 filtered. “each” incorrectly meant basket and changing an observation to ₹800 changed the ₹250 limit. Qualifier handling and detached values brought the unit set to 21/21. Next combined run had 1 failure, 27 passes and 38 filtered. An unexpected exclusion for “is free” reproduced on the previous build. Testing residual text and “not without sesame” directly then exposed 2 failures with 25 passes. Keeping unresolved text and prioritizing unresolved status brought units to 27/27. During a full run two added overlap probes failed with 259 passes. Standalone assertions independently reproduced truncated “no peanuts and affordable” and “no teen sau se zyada nahi”. Preserving the full overlapping readings fixed both. Each failing run exited 1, successful runs exited 0.
+
+**Legacy comparison · Pass.** Using `node --import tsx --input-type=module` with the local PowerShell replay in `.superpowers/sdd/2026-12-23-genie-restrictions/compare-B1.ps1`, load the A2 permission module from Git in memory against unchanged dependencies. Cross eight request types with ten budget, six time and six diet/exclusion variants, including absence. All 2,880 results matched by deep equality after omitting only observations. All 9,288 slices matched the input and were ordered without overlap in this grid (exit 0). The explicit overlap tests above cover inputs outside that grid.
+
+**B1.4–5 · Final checks.** All commands below exited 0. No skips except the named filter.
+
+| Command | Result |
+| --- | --- |
+| `npm.cmd run typecheck` | Pass |
+| `npm.cmd test -- tests/restrictions.test.ts -t B1` | 29/29 |
+| `npm.cmd test -- tests/restrictions.test.ts tests/permission.test.ts` | 41/41 |
+| `npm.cmd test -- tests/genie.test.ts -t B1` | 2/2, 38 filtered |
+| `npm.cmd run build` | Pass |
+| `npm.cmd test` | 261/261 in 17 files, 17:23:23 IST, 196.82 s |
+
+**Consumer review · Pass within scope.** Two additional signed-in tests use separate accounts, offline and scripted OpenAI-compatible inference. After “order D0618 under 350”, “show Kadai Paneer 200rs me” dispatched a real MCP search. Cart revision, lines and constraints stayed identical, with zero orders and approvals. The scripted request retained the strict ₹350 cap, empty new rules and no observations in model scope. The existing count clarification can retain a scope. Its “current” label alone cannot authorize reuse across turns.
+
+**Open.** New hints do not filter results or change permissions. Legacy tightening still wins for corrections and negations. Hindi coverage is limited to selected transliterated hundreds. “unless delivery is free” still raises an unknown allergy, tracked under B2. Live inference, sealed inputs, deployment and new consent flows were unexercised.
+
 ## A2 Lightning boundary characterization
 
 **Full regression check.** `npm.cmd test` exited 0 on 23 December 2026 at 14:37 IST (start). 230/230 tests across 16/16 suites passed in 201.23 s, zero skips. Both changed tests passed Prettier checks. `git diff --check` passed. No fixes. The 20 added checks include passing characterizations of undesirable behavior.

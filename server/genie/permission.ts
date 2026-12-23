@@ -1,7 +1,8 @@
 import type { Cart } from "../cart/policy.js";
 import { tighten, IncompatibleLimits } from "../cart/limits.js";
-import { constraints, normalize, type Limits } from "../catalogue/service.js";
-import { source, tags } from "../catalogue/seed.js";
+import type { Limits } from "../catalogue/service.js";
+import { source } from "../catalogue/seed.js";
+import { scanRestrictions, type Observation } from "./restrictions.js";
 import { vocabulary, type Discovery } from "./relevance.js";
 
 const seed = source();
@@ -52,6 +53,7 @@ export type Scope = {
   milder?: boolean;
   appliesTo: "candidate" | "draft";
   limits: Limits;
+  observations: Observation[];
   spans: { start: number; end: number; quote: string; kind: keyof Limits }[];
   unresolved?: string;
   unknownAllergens?: string[];
@@ -59,117 +61,25 @@ export type Scope = {
 };
 
 function extract(text: string, scope: Scope, now: number) {
-  // Blank each recognized phrase in place so every surviving span uses original offsets.
-  let remaining = text.replace(/[.!]+\s*$/, "");
-  function consume(pattern: RegExp, convert: (m: RegExpExecArray) => Limits) {
-    for (const m of remaining.matchAll(pattern)) {
-      const next = convert(m);
-      if (!constraints.safeParse(next).success) {
-        scope.unresolved = "restriction";
-        continue;
-      }
-      try {
-        scope.limits = tighten(scope.limits, next);
-      } catch (e) {
-        if (e instanceof IncompatibleLimits) scope.unresolved = e.field;
-        else throw e;
-      }
-      const start = m.index,
-        end = start + m[0].length;
-      scope.spans.push({
-        start,
-        end,
-        quote: m[0],
-        kind: Object.keys(next)[0] as keyof Limits,
-      });
-      remaining =
-        remaining.slice(0, start) +
-        " ".repeat(m[0].length) +
-        remaining.slice(end);
-    }
-  }
-  consume(
-    /\b(?:(under|less than|within|in|delivery to)\s+)?(\d{1,4})\s*min(?:ute)?s?\b( from now)?/gi,
-    (m) => {
-      const operator = /under|less/i.test(m[1]) ? "lt" : "lte";
-      const minutes = Number(m[2]);
-      return {
-        delivery: m[3]
-          ? {
-              kind: "arrive_by",
-              operator,
-              at: new Date(now + minutes * 60000).toISOString(),
-            }
-          : { kind: "max_duration", operator, minutes },
-      };
-    },
-  );
-  consume(
-    /\b(by|before)\s+(0?[1-9]|1[0-2])(?::([0-5]\d))?\s*(am|pm)\b/gi,
-    (m) => {
-      const day = new Date(now + 19800000).toISOString().slice(0, 10);
-      const hour = String(
-        (Number(m[2]) % 12) + (m[4].toLowerCase() === "pm" ? 12 : 0),
-      ).padStart(2, "0");
-      let time = Date.parse(
-        day + "T" + hour + ":" + (m[3] ?? "00") + ":00+05:30",
-      );
-      if (time < now) time += 86400000;
-      return {
-        delivery: {
-          kind: "arrive_by",
-          operator: m[1].toLowerCase() === "before" ? "lt" : "lte",
-          at: new Date(time).toISOString(),
-        },
-      };
-    },
-  );
-  consume(
-    /\b(under|less than|up to|within|below|(?:my )?(?:budget|maximum|max)(?: is| to| of)?)\s*₹?\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)(?![\d.]|,\d)(?:\s*rupees)?\b/gi,
-    (m) => ({
-      budget: {
-        amount: Number(m[2].replaceAll(",", "")),
-        operator: /^(under|less than|below)$/i.test(m[1]) ? "lt" : "lte",
-      },
-    }),
-  );
-  const excluded = (word: string) => {
-    const tag = normalize(word);
-    if (!tags.some((t) => t === tag)) {
+  const { remaining, rules, observations } = scanRestrictions(text, now);
+  scope.observations = observations;
+  for (const { span, limits, unknowns, valid } of rules) {
+    if (unknowns.length) {
       scope.unresolved = "allergy";
-      (scope.unknownAllergens ??= []).push(tag);
-      return { exclude_allergens: [] };
+      (scope.unknownAllergens ??= []).push(...unknowns);
     }
-    return { exclude_allergens: [tag] };
-  };
-  consume(
-    /\b(?:i (?:cannot|can't|can’t) have|no|without|(?:i am )?allergic to|exclude)\s+(tree[ _-]nuts?|[a-z]+)\b((?:(?:,\s*(?:and )?| (?:and|or) )(?!(?:i|my|no|without|order|add|please|under|within|before|exclude|make|in|by|for|cancel|remove|clear|change|show|compare|delivery|budget)\b)(?:tree[ _-]nuts?|[a-z]+)\b)*)/gi,
-    (m) => {
-      const parts = [
-        m[1],
-        ...m[2].split(/,\s*(?:and )?| (?:and|or) /i).filter(Boolean),
-      ];
-      return {
-        exclude_allergens: parts.flatMap((p) => excluded(p).exclude_allergens),
-      };
-    },
-  );
-  consume(/\b(tree[ _-]nuts?|[a-z]+)[ -]free\b/gi, (m) => excluded(m[1]));
-  consume(
-    /\b(?:i am )?(non[ -]?veg(?:etarian)?|veg(?:etarian)?|jain|eggetarian)\b/gi,
-    (m) => {
-      const d = m[1].toLowerCase();
-      return {
-        diet: d.startsWith("non")
-          ? "nonveg"
-          : d.startsWith("veg")
-            ? "veg"
-            : d === "jain"
-              ? "jain"
-              : "eggetarian",
-      };
-    },
-  );
+    if (!valid) {
+      scope.unresolved = "restriction";
+      continue;
+    }
+    try {
+      scope.limits = tighten(scope.limits, limits);
+    } catch (e) {
+      if (e instanceof IncompatibleLimits) scope.unresolved = e.field;
+      else throw e;
+    }
+    scope.spans.push(span);
+  }
   return remaining
     .toLowerCase()
     .replace(/[,!.]+$/, "")
@@ -239,6 +149,7 @@ export function admit(
     units: 1,
     delegated: false,
     limits: {},
+    observations: [],
     spans: [],
     appliesTo: "candidate",
   };

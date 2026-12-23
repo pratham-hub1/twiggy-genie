@@ -91,6 +91,44 @@ async function setup() {
   return { p, turn, agent, counts };
 }
 test.each(["offline", "openai-compatible"])(
+  "B1 provisional browsing cannot tighten an existing cart via %s",
+  async (policy) => {
+    const { p, turn, counts } = await setup();
+    await turn("order D0618 under 350");
+    const before = await viewCart(p);
+    expect(before?.constraints.budget).toEqual({ amount: 350, operator: "lt" });
+    const fake =
+      policy === "offline" ? undefined : await scripted(recommendation);
+    try {
+      const reply = await turn("show Kadai Paneer 200rs me");
+      expect(reply.trace).toContain("search_restaurants");
+      if (fake) {
+        const input = JSON.parse(
+          JSON.parse(fake.requests[0]).messages[1].content,
+        );
+        expect(input.scope.limits.budget).toEqual({
+          amount: 350,
+          operator: "lt",
+        });
+        expect(input.scope.rules).toEqual([]);
+        expect(input.scope).not.toHaveProperty("observations");
+      }
+      expect(
+        reply.trace.every((tool: string) =>
+          ["view_cart", "search_restaurants", "get_menu"].includes(tool),
+        ),
+      ).toBe(true);
+      const after = await viewCart(p);
+      expect(after?.revision).toBe(before?.revision);
+      expect(after?.constraints).toEqual(before?.constraints);
+      expect(after?.items).toEqual(before?.items);
+      expect(await counts()).toEqual({ orders: 0, approvals: 0 });
+    } finally {
+      fake?.close();
+    }
+  },
+);
+test.each(["offline", "openai-compatible"])(
   "preview order requests a review only for the exact command via %s",
   async (policy) => {
     const { p, turn, counts } = await setup();
