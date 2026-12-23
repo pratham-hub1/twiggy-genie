@@ -1,5 +1,42 @@
 # Local verification
 
+## B2 conflict review
+
+**Inputs · 23 December 2026.** Local B1 checkpoint `c7749e986e02c7562206ac3258eddb749641d187` includes the 13 reviewed files and matches the four [B1 fingerprints](#b1-source-observations). Clean after commit on `codex/genie-investigation`. Same Windows, Node 24.16.0, npm 12.2.0, PostgreSQL 16.11 loopback disposable `_test`, seed and lock as [A1](#a1-local-baseline). GENIE_PROVIDER=offline. B2 changes relative to this checkpoint follow.
+
+| Path | Git blob |
+| --- | --- |
+| [restrictions.ts](../server/genie/restrictions.ts) | `1ddc5998def28194ee7dc36dd66cb21ae7656acb` |
+| [permission.ts](../server/genie/permission.ts) | `eab690dbd95312eb4075ae5bbe2a40ac02b7b941` |
+| [restrictions.test.ts](../tests/restrictions.test.ts) | `bd13fb5f075f778acce14158b3c6a4bead10250f` |
+
+**B2.1–2 · Fail on legacy interpretation.** Direct admit probes with no cart and a fixed clock yielded a 15-minute maximum and unknown “earlier” for “no earlier than 15 minutes”. Adding “no peanuts” retained peanut alongside that error. “unless delivery is free” produced “is”, and with the peanut prefix “unless” was also captured. The parser missed “kaju suit nahi karta” and left “not without peanuts” undisputed. “without sesame” was already unresolved. The first eight missing-function errors were setup only. Replaying via a review that initially trusted legacy limits gave four behavioral failures and four passes.
+
+**B2.3 · Focused test cycles.** Repeated the B2 command below. Each run filtered 29 unrelated tests. Assertion failures exited 1 and passes exited 0.
+
+| Probe | Observed change |
+| --- | --- |
+| Earliest time, conditional delivery, unknowns, real and negated exclusions, fabricated relationship | 4 failures → 8/8 after reviewing the bound source independently |
+| Adjacent correction versus concurrent limits, active strictness, preference, provisional scope, conflicting clocks | 7 failures and 12 passes → 19/19 |
+| Unknown profile, disputed overlap, synthetic whitespace, modified and copied scopes | 4 failures and 24 passes → one ordering failure → 28/28 after preserving source order |
+| Fee phrase ending in “of peanuts” or “from sesame”, hyphen control, 81 combinations, equal cap and exclusion overflow | 2 failures and 32 passes → 34/34 after narrowing the fee rule |
+| Already covered peanut phrase before a correction remained in the remainder | 1 failure and 34 passes → 35/35 after sorting covered spans |
+
+**B2.4 · Final verification.** Commands below exited 0. Only the named filter skipped tests. An earlier combined chat filter containing a pipe failed in Windows command parsing (255). The complete chat file supersedes it.
+
+| Command | Result |
+| --- | --- |
+| `npm.cmd run typecheck` | Pass |
+| `npm.cmd test -- tests/restrictions.test.ts -t B2` | 35 passed, 29 filtered |
+| `npm.cmd test -- tests/restrictions.test.ts tests/permission.test.ts` | 76/76 |
+| `npm.cmd test -- tests/genie.test.ts` | 40/40 |
+| `npm.cmd test` | 296/296 in 17 files, 17:38:17 IST, 207.51 s |
+| `npm.cmd run build` | Pass |
+
+**B2.5 · Independent controls.** Local replays under `.superpowers/sdd/2026-12-23-genie-restrictions/` use `node --import tsx --input-type=module`. `compare-B2.ps1` loaded B1 permission source from Git against the same scanner and compared all returned fields including observations on the B1 grid (2,880 matches, 9,288 original slices). `invariants-B2.ps1` varied four peanut phrases, four time/fee conditions, four other exclusions or absences, five budgets and three orders. Across 960 inputs and 5,760 omission or tampering variants the prior soy exclusion, peanut, concurrent limits and original command survived. Forged quote, offset, value, turn or scope raised an evidence concern. The first harness used an empty array which was already the valid value for some unknowns. Replacing it with a distinct fabricated value made that control meaningful. Both final replays exited 0.
+
+**Scope and open risks.** Review is exercised directly. The chat tests verify existing consumers, including active cart and unresolved safety handling. The new result cannot yet grant, block or clarify a live command. Legacy admission still has the original false positives. Unknown ingredients remain unresolved. No claim about actual dish safety follows from review. Profile exclusions must be passed in active limits. Unsupported language, deadline semantics, command coverage, reference identity across events and integration remain separate obligations. No live inference, sealed runs or release.
+
 ## B1 source observations
 
 **23 December 2026 · local inputs.** A2 checkpoint `6984d920f4a0f2fd02d4e4b25b6dee747aeabdc4` on `codex/genie-investigation` includes the C1/C3 correction criteria. Same Windows, Node 24.16.0, npm 12.2.0, PostgreSQL 16.11 isolated loopback `_test`, dependencies and seed as [A1](#a1-local-baseline). GENIE_PROVIDER=offline. Local B1 code and test Git blobs relative to A2 follow.

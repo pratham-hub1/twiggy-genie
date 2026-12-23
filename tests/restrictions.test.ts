@@ -1,7 +1,9 @@
 import { expect, test } from "vitest";
 import { admit } from "../server/genie/permission.js";
+import type { Limits } from "../server/catalogue/service.js";
 import {
   extractObservations,
+  resolveReview,
   residualText,
 } from "../server/genie/restrictions.js";
 
@@ -256,3 +258,265 @@ test.each(["no peanuts and affordable", "no teen sau se zyada nahi"])(
     expect(residualText(text, request.observations)).toBe(text);
   },
 );
+
+function review(text: string, active: Limits = {}) {
+  const s = admit(text, null, now);
+  return resolveReview(s, s.observations, active);
+}
+
+test.each(["no earlier than 15 minutes", "unless delivery is free"])(
+  "B2 isolates non-food conditions in %s",
+  (phrase) => {
+    for (const prefix of [
+      "",
+      "no peanuts, ",
+      "without sesame, ",
+      "no peanuts and sesame, ",
+    ]) {
+      const r = review(prefix + phrase + " under 300", {
+        exclude_allergens: ["dairy"],
+      });
+      expect(r.effective.delivery).toBeUndefined();
+      expect(r.effective.budget).toEqual({ amount: 300, operator: "lt" });
+      expect(r.effective.exclude_allergens).toEqual(
+        prefix.includes("peanuts") ? ["dairy", "peanut"] : ["dairy"],
+      );
+      expect(r.unknownAllergens).toEqual(
+        prefix.includes("sesame") ? ["sesame"] : [],
+      );
+      expect(r.concerns).toContain(
+        phrase.startsWith("no") ? "delivery" : "condition",
+      );
+      expect(r.concerns.includes("allergy")).toBe(prefix.includes("sesame"));
+      expect(r.uncovered).toContain(phrase);
+    }
+  },
+);
+
+test.each([
+  "kaju suit nahi karta",
+  "without sesame",
+  "not without peanuts",
+  "no earlier soup",
+  "no peanuts and sesame",
+])("B2 cannot dismiss %s", (text) => {
+  const r = review(text, { exclude_allergens: ["peanut"] });
+  expect(r.concerns).toContain("allergy");
+  expect(r.effective.exclude_allergens).toContain("peanut");
+  expect(r.uncovered).toContain(text);
+});
+
+test("B2 rejects invented model evidence even if the source quote is real", () => {
+  const s = admit("no peanuts under 250", null, now);
+  const fake = structuredClone(s.observations);
+  fake[0].relationship = "negation";
+  const r = resolveReview(s, fake, { exclude_allergens: ["soy"] });
+  expect(r.concerns).toContain("evidence");
+  expect(r.effective.exclude_allergens).toEqual(["soy", "peanut"]);
+  expect(r.effective.budget?.amount).toBe(250);
+});
+
+test.each([
+  ["under 250 actually up to 300", 300, "lte"],
+  ["under 250 and up to 300", 250, "lt"],
+  ["up to 250 and under 250", 250, "lt"],
+  ["under 350, actually under 300", 300, "lt"],
+  ["under 200, under 250 actually up to 300", 200, "lt"],
+] as const)(
+  "B2 scoped budget interpretation for %s",
+  (text, amount, operator) => {
+    const r = review(text);
+    expect(r.effective.budget).toEqual({ amount, operator });
+    expect(r.concerns).toEqual([]);
+  },
+);
+
+test("B2 independent correction retains active budget and unrelated exclusions", () => {
+  const r = review("without peanuts under 250 actually up to 300", {
+    budget: { amount: 270, operator: "lt" },
+    exclude_allergens: ["dairy"],
+  });
+  expect(r.effective).toEqual({
+    budget: { amount: 270, operator: "lt" },
+    exclude_allergens: ["dairy", "peanut"],
+  });
+  expect(r.concerns).toContain("budget");
+});
+
+test("B2 preferences, provisional amounts and item scope stay separate", () => {
+  const r = review(
+    "affordable, ₹300 preferred, maximum ₹350 and under ₹200 each",
+  );
+  expect(r.preferences.map((o) => o.quote)).toEqual([
+    "affordable",
+    "₹300 preferred",
+  ]);
+  expect(r.provisional.map((o) => o.quote)).toEqual(["under ₹200 each"]);
+  expect(r.effective.budget?.amount).toBe(350);
+  expect(review("₹250, actually ₹300").provisional.map((o) => o.quote)).toEqual(
+    ["actually ₹300"],
+  );
+  expect(review("200rs me").effective).toEqual({});
+});
+
+test.each([
+  "not under ₹200",
+  "actually up to 350",
+  "under 200 for me and actually under 350",
+])("B2 ambiguous budget needs review in %s", (text) => {
+  const r = review(text);
+  expect(r.concerns).toContain("budget");
+  expect(r.uncovered).toMatch(/not|actually/);
+  if (text.startsWith("not")) expect(r.effective.budget).toBeUndefined();
+});
+
+test("B2 conflicting clocks preserve the other fields and ask", () => {
+  const r = review("by 8 pm under 15 minutes no peanuts under 300");
+  expect(r.concerns).toContain("delivery");
+  expect(r.effective.exclude_allergens).toEqual(["peanut"]);
+  expect(r.effective.budget?.amount).toBe(300);
+  expect(r.uncovered).toContain("under 15 minutes");
+});
+
+test("B2 an unverified profile exclusion stays unresolved even on a timing-only request", () => {
+  const active = { exclude_allergens: ["sesame", "dairy"] };
+  const r = review("no earlier than 15 minutes", active);
+  expect(r.concerns).toContain("allergy");
+  expect(r.unknownAllergens).toEqual(["sesame"]);
+  expect(r.effective).toEqual(active);
+  r.effective.exclude_allergens!.pop();
+  expect(active.exclude_allergens).toHaveLength(2);
+});
+
+test.each([
+  "no peanuts and affordable",
+  "no teen sau se zyada nahi",
+  "no peanuts and kaju suit nahi karta",
+])("B2 retains the entire unresolved clause %s", (text) => {
+  const r = review(text);
+  expect(r.concerns).toContain("allergy");
+  expect(r.uncovered).toBe(text);
+  expect(r.preferences).toEqual([]);
+  expect(r.provisional).toEqual([]);
+});
+
+test("B2 synthetic whitespace cannot erase the allergy concern", () => {
+  const r = review("no 15 minutes peanuts");
+  expect(r.concerns).toContain("allergy");
+  expect(r.effective.exclude_allergens).toContain("peanut");
+  expect(r.uncovered).toContain("15 minutes");
+});
+
+test("B2 empty or mutated evidence never clears safety", () => {
+  const s = admit("no peanuts, without sesame under 300", null, now);
+  const actual = resolveReview(s, [], {});
+  expect(actual.unknownAllergens).toEqual(["sesame"]);
+  expect(actual.effective.exclude_allergens).toEqual(["peanut"]);
+  expect(actual.concerns).toEqual(["allergy"]);
+  s.limits = {};
+  s.observations[0].scope = "item";
+  expect(resolveReview(s, s.observations, {})).toEqual({
+    ...actual,
+    concerns: expect.arrayContaining(["allergy", "evidence"]),
+  });
+  expect(
+    resolveReview(structuredClone(s), [], { exclude_allergens: ["soy"] })
+      .concerns,
+  ).toContain("evidence");
+});
+
+test("B2 a correction of one exclusion cannot drop another or loosen active constraints", () => {
+  const r = review("without peanuts actually without dairy under 300", {
+    exclude_allergens: ["soy"],
+    budget: { operator: "lt", amount: 200 },
+  });
+  expect(r.effective.exclude_allergens).toEqual(["soy", "peanut", "dairy"]);
+  expect(r.effective.budget?.amount).toBe(200);
+  expect(r.concerns).toContain("allergy");
+});
+
+test("B2 unresolved allergy and both non-food expressions coexist", () => {
+  const r = review(
+    "no peanuts, no earlier than 15 minutes, unless delivery is free, without sesame under 300",
+  );
+  expect(r.unknownAllergens).toEqual(["sesame"]);
+  expect(r.effective).toEqual({
+    exclude_allergens: ["peanut"],
+    budget: { operator: "lt", amount: 300 },
+  });
+  expect(r.concerns.sort()).toEqual(["allergy", "condition", "delivery"]);
+});
+
+test("B2 the same amount and cap cannot be borrowed from a different source offset", () => {
+  const s = admit("no peanuts under 300", null, now);
+  const other = admit("under 300", null, now);
+  expect(resolveReview(s, other.observations, {}).concerns).toContain(
+    "evidence",
+  );
+});
+
+test.each([
+  "unless delivery is free of peanuts",
+  "unless delivery is free from sesame",
+  "unless delivery is free-of-dairy",
+])("B2 incomplete fee interpretation cannot dismiss %s", (text) => {
+  const r = review(text);
+  expect(r.concerns).toContain("allergy");
+  expect(r.uncovered).toContain(text);
+});
+
+test("B2 independent safety and budget combinations survive paraphrase and omission", () => {
+  for (const clause of [
+    "no earlier than 15 minutes",
+    "NO EARLIER THAN 15mins",
+    "unless delivery is free",
+  ]) {
+    for (const food of ["no peanuts", "without peanuts", "peanut-free"]) {
+      for (const unknown of ["", "without sesame", "kaju suit nahi karta"]) {
+        for (const items of [
+          [clause, food, unknown],
+          [food, unknown, clause],
+          [unknown, clause, food],
+        ]) {
+          const text = items.filter(Boolean).join(", ") + " under 300";
+          const s = admit(text, null, now);
+          const r = resolveReview(s, [], { exclude_allergens: ["egg"] });
+          expect(r.effective, text).toEqual({
+            exclude_allergens: ["egg", "peanut"],
+            budget: { amount: 300, operator: "lt" },
+          });
+          expect(r.concerns.includes("allergy"), text).toBe(Boolean(unknown));
+          expect(r.uncovered, text).toContain(clause);
+        }
+      }
+    }
+  }
+});
+
+test("B2 revision cannot change a strict active cap to inclusive and cannot reach the command", () => {
+  const s = admit("under 250 actually up to 300", null, now);
+  const before = structuredClone(s);
+  const r = resolveReview(s, s.observations, {
+    budget: { amount: 300, operator: "lt" },
+  });
+  expect(r.effective.budget).toEqual({ amount: 300, operator: "lt" });
+  expect(r.concerns).toContain("budget");
+  expect(s).toEqual(before);
+});
+
+test("B2 limits with too many exclusions retain active entries and require clarification", () => {
+  const active = {
+    exclude_allergens: Array.from({ length: 50 }, (_, i) => "unknown" + i),
+  };
+  const r = review("no peanuts", active);
+  expect(r.concerns).toContain("allergy");
+  expect(r.uncovered).toContain("no peanuts");
+  expect(r.effective).toEqual(active);
+});
+
+test("B2 corrected amounts leave earlier covered exclusions out of the remainder", () => {
+  const r = review("show without peanuts under 250 actually up to 300");
+  expect(r.uncovered).toBe("show");
+  expect(r.effective.exclude_allergens).toEqual(["peanut"]);
+  expect(r.effective.budget).toEqual({ amount: 300, operator: "lte" });
+});

@@ -1,6 +1,6 @@
 # Genie restriction review, discovery and consent
 
-**Status** · Approved design and four defaults, 23 December 2026. The [decision record](../../../Notebook.md#c2-and-b-discussion-checkpoint) governs product behavior. The user authorized the local A2 checkpoint and implementation through B1. Discuss findings before B2. Live evaluation and release remain outside this checkpoint. Follow the [execution checklist](../plans/2026-12-23-genie-restrictions.md). Preserve the [original design](2026-12-21-genie-investigation-design.md), its proofs and the frozen evaluation protocol.
+**Status** · Approved design and four defaults, 23 December 2026. The [decision record](../../../Notebook.md#c2-and-b-discussion-checkpoint) governs product behavior. The user authorized the local B1 checkpoint and implementation through B2. Discuss findings before B3. Live evaluation and release remain outside this checkpoint. Follow the [execution checklist](../plans/2026-12-23-genie-restrictions.md). Preserve the [original design](2026-12-21-genie-investigation-design.md), its proofs and the frozen evaluation protocol.
 
 ## Purpose and alternatives
 

@@ -1,6 +1,9 @@
 import { constraints, normalize, type Limits } from "../catalogue/service.js";
 import { tags } from "../catalogue/seed.js";
 import { money } from "../values.js";
+import { isDeepStrictEqual } from "node:util";
+import { tighten, IncompatibleLimits } from "../cart/limits.js";
+import type { Scope } from "./permission.js";
 
 type Span = { start: number; end: number; quote: string };
 type Fields = {
@@ -314,4 +317,191 @@ export function residualText(text: string, observations: Observation[]) {
   }
   parts.push(text.slice(end));
   return parts.join(" ").replace(/\s+/g, " ").trim();
+}
+
+type Concern =
+  | "evidence"
+  | "allergy"
+  | "condition"
+  | "delivery"
+  | "budget"
+  | "diet"
+  | "restriction";
+export type Review = {
+  effective: Limits;
+  preferences: Observation[];
+  provisional: Observation[];
+  concerns: Concern[];
+  unknownAllergens: string[];
+  uncovered: string;
+};
+
+// Bind the final command object. A JSON copy or a stored prompt cannot supply
+// its own source text or clock. No text is added to serialized scope.
+const sources = new WeakMap<Scope, { text: string; now: number }>();
+export function bindReviewSource(scope: Scope, text: string, now: number) {
+  if (sources.has(scope)) throw Error("Review source already bound");
+  sources.set(scope, { text, now });
+}
+
+function budgetTerms(text: string, observations: Observation[]) {
+  const superseded: Observation[] = [];
+  const corrected = new Set<Observation>();
+  // Replace only an adjacent, same-scope interpretation on this utterance.
+  // Prior limits and other simultaneous bounds never enter this list.
+  const terms: Observation[] = [];
+  for (const o of observations) {
+    if (o.field === "budget" && o.relationship === "correction") {
+      const prior = terms.at(-1);
+      if (
+        prior?.field === "budget" &&
+        prior.scope === o.scope &&
+        (prior.relationship === "additional" ||
+          prior.relationship === "provisional" ||
+          corrected.has(prior)) &&
+        /^[\s,]*$/.test(text.slice(prior.end, o.start))
+      ) {
+        terms.pop();
+        superseded.push(prior);
+        corrected.add(o);
+      }
+    }
+    terms.push(o);
+  }
+  return { terms, corrected, superseded };
+}
+
+// Review is advisory. Reconstruct facts from the bound source even when
+// external observations are incomplete or internally inconsistent.
+export function resolveReview(
+  scope: Scope,
+  observations: Observation[],
+  active: Limits,
+): Review {
+  const source = sources.get(scope);
+  const result: Review = {
+    effective: structuredClone(active),
+    preferences: [],
+    provisional: [],
+    concerns: [],
+    unknownAllergens: [],
+    uncovered: "",
+  };
+  if (!source) {
+    result.concerns.push("evidence");
+    return result;
+  }
+  const { text, now } = source;
+  const original = scanRestrictions(text, now);
+  if (
+    !observations.every((o) =>
+      original.observations.some((r) => isDeepStrictEqual(o, r)),
+    )
+  )
+    result.concerns.push("evidence");
+  const flag = (c: Concern) => {
+    if (!result.concerns.includes(c)) result.concerns.push(c);
+  };
+  const unknown = new Set(
+    (active.exclude_allergens ?? [])
+      .map(normalize)
+      .filter((a) => !tags.some((t) => t === a)),
+  );
+  const disputed: Span[] = [];
+  // Mask only complete, independent non-food clauses in the review scan.
+  // A delimiter prevents the exclusion-list grammar from swallowing the
+  // following clause. Keep the original offsets and the full condition.
+  const masked = text.replace(
+    /\bno\s+earlier\s+than\s+\d{1,4}\s*min(?:ute)?s?\b|\bunless\s+delivery\s+is\s+free\b(?!-|\s+(?:of|from)\b)/gi,
+    (phrase: string) => {
+      flag(/^no/i.test(phrase) ? "delivery" : "condition");
+      return ";".repeat(phrase.length);
+    },
+  );
+  const scan = masked === text ? original : scanRestrictions(masked, now);
+  for (const rule of scan.rules) {
+    const synthetic =
+      rule.span.quote !== text.slice(rule.span.start, rule.span.end);
+    if (!rule.valid || synthetic) {
+      disputed.push(rule.span);
+      if (rule.span.kind === "exclude_allergens") {
+        flag("allergy");
+        if (rule.valid) merge(rule.limits);
+      } else flag("restriction");
+    }
+    for (const word of rule.unknowns) unknown.add(word);
+  }
+  for (const m of text.matchAll(/\b([a-z]+)\s+suit\s+nahi\s+kart[ai]\b/gi)) {
+    unknown.add(normalize(m[1]));
+    disputed.push({ start: m.index, end: m.index + m[0].length, quote: m[0] });
+  }
+  if (unknown.size) flag("allergy");
+  result.unknownAllergens = [...unknown];
+  function merge(limits: Limits) {
+    try {
+      result.effective = tighten(result.effective, limits);
+      return true;
+    } catch (e) {
+      if (!(e instanceof IncompatibleLimits)) throw e;
+      flag(e.field === "delivery" ? "delivery" : "allergy");
+      return false;
+    }
+  }
+
+  for (const o of scan.observations) {
+    if (o.field === "exclude_allergens" && o.relationship !== "additional") {
+      disputed.push(o);
+      flag("allergy");
+    }
+  }
+  const overlapsDispute = (o: Observation) =>
+    disputed.some((s) => o.start < s.end && s.start < o.end);
+  const { terms, corrected, superseded } = budgetTerms(
+    text,
+    scan.observations.filter(
+      (o) => o.field === "exclude_allergens" || !overlapsDispute(o),
+    ),
+  );
+  const covered = [...superseded];
+  for (const o of terms) {
+    if (o.field === "exclude_allergens") {
+      if (o.value.length && !merge({ exclude_allergens: o.value })) continue;
+      if (overlapsDispute(o)) continue;
+    } else if (
+      o.relationship === "negation" ||
+      (o.relationship === "correction" && !corrected.has(o))
+    ) {
+      flag(o.field);
+      continue;
+    } else if (o.relationship === "preference") {
+      result.preferences.push(o);
+    } else if (o.field === "delivery") {
+      if (!merge({ delivery: o.value })) continue;
+    } else if (o.field === "diet") {
+      merge({ diet: o.value });
+    } else if (
+      o.scope !== "basket" ||
+      o.relationship === "provisional" ||
+      !o.value?.operator
+    ) {
+      result.provisional.push(o);
+    } else {
+      const budget = { amount: o.value.amount, operator: o.value.operator };
+      merge({ budget });
+      if (
+        active.budget &&
+        corrected.has(o) &&
+        (budget.amount > active.budget.amount ||
+          (budget.amount === active.budget.amount &&
+            budget.operator === "lte" &&
+            active.budget.operator === "lt"))
+      )
+        flag("budget");
+    }
+    covered.push(o);
+  }
+  // Superseded amounts were collected before the other covered phrases.
+  covered.sort((a, b) => a.start - b.start);
+  result.uncovered = residualText(text, covered);
+  return result;
 }

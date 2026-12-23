@@ -10,7 +10,7 @@
 
 **Spec:** [Consolidated design](../specs/2026-12-23-genie-restrictions-design.md) · [decisions](../../../Notebook.md#c2-and-b-discussion-checkpoint) · [findings](../../genie-review-evidence.md#c2-and-b-design-review)
 
-**Status** · Plan and all four defaults approved. Phase A and B1 verified locally. Stop for discussion before B2. This extension sits after [Task 8.5](2026-12-21-genie-investigation.md#execution-checkpoint). Earlier checked work stays historical. Do not advance 8.6–8.9 from this document.
+**Status** · Plan and all four defaults approved. Phase A, B1 and B2 verified locally. Stop for discussion before B3. This extension sits after [Task 8.5](2026-12-21-genie-investigation.md#execution-checkpoint). Earlier checked work stays historical. Do not advance 8.6–8.9 from this document.
 
 ## Global Constraints
 
@@ -32,7 +32,7 @@
 
 ## Using the checklist
 
-**Next pending** · B2, after the B1 discussion. Work on one numbered card at a time. Split its examples into separate test cycles. Run the named test file with `npm test -- tests/<name>.test.ts -t "<case ID>"` using the card ID in new test names. For a regression, record the expected assertion failure before editing. A loader failure or zero discovered tests is not a reproduction. When an existing check already passes, record a characterization and use a negative control. Do not manufacture a red failure. No production edits for a passing characterization.
+**Next pending** · B3, after the B2 discussion. Work on one numbered card at a time. Split its examples into separate test cycles. Run the named test file with `npm test -- tests/<name>.test.ts -t "<case ID>"` using the card ID in new test names. For a regression, record the expected assertion failure before editing. A loader failure or zero discovered tests is not a reproduction. When an existing check already passes, record a characterization and use a negative control. Do not manufacture a red failure. No production edits for a passing characterization.
 
 **Closing a card** · Save the observed red and green results, case IDs, seed, runtime, revision plus local diff, exact commands, exits, counts, skips and residual risk in [local verification](../../local-verification.md). Link the evidence beside its last box. Check the negative case, preserved legacy behavior and consumer boundary independently. Update [proofs](../../genie-investigation-proofs.md), [matrix](../../correctness-plan.md#verification-matrix), [Notebook](../../../Notebook.md), original plan checkpoint and affected contracts/guides. Review only the intended diff, run `git diff --check`, and isolate the task in a commit when authorized. No blanket staging. Keep blocked boxes open. Mark observations Pass, Fail, Open or Unexercised with scope. A card closes only with evidence for every step. A phase closes only after its integration check. Do not turn this draft into a completion report.
 
@@ -94,11 +94,11 @@ Card IDs use a letter and digit. F1–F20 refer only to Notebook feedback. Histo
 
 **Files** · Modify server/genie/restrictions.ts, permission.ts and tests/restrictions.test.ts. Use existing server/cart/limits.ts tightening for established simultaneous rules.
 
-- [ ] **B2.1 Reproduce** · Pair “no earlier than 15 minutes” with “no peanuts, no earlier than 15 minutes”. Repeat with “unless delivery is free” ([B1 counterexample](../../local-verification.md#b1-source-observations)). Add “kaju suit nahi karta”, an unknown ingredient, a profile exclusion, a negated exclusion and a fake model override.
-- [ ] **B2.2 Check the boundary** · Run `npm test -- tests/restrictions.test.ts -t "B2"` and inspect the failed assertion or recorded negative control.
-- [ ] **B2.3 Change or inspect** · Define Review with effective limits, preferences, provisional terms, concerns and uncovered qualifiers. resolveReview(scope: Scope, observations: Observation[], active: Limits): Review verifies source and scope. Remove only independently proven non-food overlaps. Keep unresolved allergy, prior exclusions and concurrent budget. Ask when unsupported timing remains.
-- [ ] **B2.4 Verify** · `npm test -- tests/restrictions.test.ts tests/permission.test.ts`. Assert no spurious allergy for the timing phrase, no invented maximum for an earliest time, real peanuts retained and no safety claim from missing data. Test an independent correction versus a simultaneous tighter limit.
-- [ ] **B2.5 Close** · Apply the closing checks above. Link the run, negative control, review and outstanding gaps here.
+- [x] **B2.1 Reproduce** · Pair “no earlier than 15 minutes” with “no peanuts, no earlier than 15 minutes”. Repeat with “unless delivery is free” ([B1 counterexample](../../local-verification.md#b1-source-observations)). Add “kaju suit nahi karta”, an unknown ingredient, a profile exclusion, a negated exclusion and a fake model override.
+- [x] **B2.2 Check the boundary** · Run `npm test -- tests/restrictions.test.ts -t "B2"` and inspect the failed assertion or recorded negative control.
+- [x] **B2.3 Change or inspect** · Define Review with effective limits, preferences, provisional terms, concerns and uncovered qualifiers. resolveReview(scope: Scope, observations: Observation[], active: Limits): Review verifies source and scope. Remove only independently proven non-food overlaps. Keep unresolved allergy, prior exclusions and concurrent budget. Ask when unsupported timing remains.
+- [x] **B2.4 Verify** · `npm test -- tests/restrictions.test.ts tests/permission.test.ts`. Assert no spurious allergy for the timing phrase, no invented maximum for an earliest time, real peanuts retained and no safety claim from missing data. Test an independent correction versus a simultaneous tighter limit.
+- [x] **B2.5 Close** · Apply the closing checks above. [B2 evidence, negative controls and open questions](../../local-verification.md#b2-conflict-review).
 
 ### B3 · Represent deadlines and preferences precisely
 

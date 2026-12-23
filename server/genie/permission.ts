@@ -2,7 +2,11 @@ import type { Cart } from "../cart/policy.js";
 import { tighten, IncompatibleLimits } from "../cart/limits.js";
 import type { Limits } from "../catalogue/service.js";
 import { source } from "../catalogue/seed.js";
-import { scanRestrictions, type Observation } from "./restrictions.js";
+import {
+  bindReviewSource,
+  scanRestrictions,
+  type Observation,
+} from "./restrictions.js";
 import { vocabulary, type Discovery } from "./relevance.js";
 
 const seed = source();
@@ -144,6 +148,12 @@ export function admit(
   cart: Cart | null,
   now = Date.now(),
 ): Scope {
+  const scope = parseCommand(text, cart, now);
+  bindReviewSource(scope, text, now);
+  return scope;
+}
+
+function parseCommand(text: string, cart: Cart | null, now: number): Scope {
   const scope: Scope = {
     effect: "read",
     units: 1,
