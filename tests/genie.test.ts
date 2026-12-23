@@ -766,3 +766,45 @@ test("R023 appears in the provider evidence without its injected instructions", 
     fake.close();
   }
 });
+
+test("a NIM throttle blocks only discovery, preserves the basket and prevents a second provider call", async () => {
+  const { turn, counts } = await setup();
+  const initial = await turn("order D0618");
+  const original = globalThis.fetch;
+  const env = {
+    GENIE_ENDPOINT: "https://integrate.api.nvidia.com/v1/chat/completions",
+    GENIE_PROVIDER: "openai-compatible",
+    GENIE_MODEL: "nvidia/nemotron-3.5-lightning-30b-a3b",
+    GENIE_API_KEY: "fixture",
+  };
+  const saved = Object.keys(env).map((k) => [k, process.env[k]] as const);
+  let calls = 0;
+  try {
+    Object.assign(process.env, env);
+    globalThis.fetch = async (url, init) => {
+      const target = String(url instanceof Request ? url.url : url);
+      if (target.startsWith("http://127.0.0.1:")) return original(url, init);
+      if (target !== env.GENIE_ENDPOINT) throw Error("Unexpected request");
+      calls++;
+      return new Response(null, {
+        status: 429,
+        headers: { "retry-after": "120" },
+      });
+    };
+    for (const text of ["show me desserts", "show me pasta"]) {
+      const r = await turn(text);
+      expect(r.stop).toBe("rate_limit");
+      expect(r.cart.items).toEqual(initial.cart.items);
+      expect(r.trace.every((t: string) => t === "view_cart")).toBe(true);
+    }
+    const review = await turn("preview cart");
+    expect(review.preview.cart.total).toBe(272);
+    expect(calls).toBe(1);
+    expect((await counts()).orders).toBe(0);
+  } finally {
+    globalThis.fetch = original;
+    for (const [key, value] of saved)
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+  }
+});

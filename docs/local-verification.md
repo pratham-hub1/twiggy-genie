@@ -1,5 +1,63 @@
 # Local verification
 
+## A1 local baseline
+
+**23 December 2026 · scope.** [A1 checklist](superpowers/plans/2026-12-23-genie-restrictions.md#a1--reconstruct-the-exact-starting-point) on Windows, branch `codex/genie-investigation`, HEAD `7600ebb7c1d8e54980997818b847180313ec2e24`. Before edits, `git status --short --branch`, `git diff --cached --stat` and `git diff --stat` showed zero staged changes, 14 modified tracked files (+432/−23) and four untracked files. The tracked documentation changes were ARCHITECTURE.md, Notebook.md, README.md, docs/{correctness-plan,genie-investigation-proofs,genie-review-evidence,local-verification}.md and the 21 December investigation plan. The new 23 December design and checklist were untracked. The remaining six modifications and two untracked files are below. Git warned that the global ignore file was inaccessible. The project ignore rules worked. A local ignored copy of the pre-A1 tracked diff and run logs is under `.superpowers/sdd/2026-12-23-genie-restrictions/`.
+
+| Local input | Git blob ID via git hash-object |
+| --- | --- |
+| server/genie/chat.ts | 32c5891e6c658139baa76758db6c6d53f8362da5 |
+| server/genie/decisions.ts | 8b7743a79fb8b5a7da00ce237f2fe85960d314f0 |
+| server/genie/investigate.ts | 95d2e5176f94030116cac67d6fdc38226a508caa |
+| server/genie/provider.ts | 309bfcf801dc6a2b2d30e976d4e96949cca967b1 |
+| tests/genie.test.ts | 033b1f59d331b9a137f201475983ce1e452d2cdd |
+| tests/investigate.test.ts | f49c571db940ca2c715aa0af43668c3b366ca490 |
+| server/genie/nim.ts (untracked) | 3b97548f835c58c40899bccfbc515216b8213915 |
+| tests/nim.test.ts (untracked) | 748be8dc366d9a30035c6b3b4ad9a1ac70615a36 |
+
+**Environment.** Node v24.16.0, npm 12.2.0, TypeScript 5.9.3, Vite 7.3.8, Vitest 4.1.12. `npm.cmd ls --depth=0` exited 0. All 24 installed direct versions matched package-lock.json v3 (blob `868d6ef9df8ae158cab45d9fffa11e94a407e77a`). No reinstall. `git diff --exit-code HEAD -- package.json package-lock.json twiggy_genie_v1` exited 0. Seed tree `15b6cdc136b0cdf1a962857cf19ac6a90f8b7c13` includes the dishes and restaurants loaded by source(). PostgreSQL 16.11 on loopback port 55673 confirmed the expected separate database ending in `_test` via current_database(). GENIE_PROVIDER was unset by default and explicitly set to offline for validation. NIM tests use stubbed fetch.
+
+**Negative controls.** In two isolated Node subprocesses, `node --import tsx tests/setup.ts` with dummy loopback URLs sharing the same `same_test` database or targeting a non-test database each exited 1 with `Dedicated _test database required` before migration. Both expected rejections were asserted. `git ls-tree HEAD -- server/genie/nim.ts tests/nim.test.ts` returned neither file. HEAD contains 15 test files. `node_modules/.bin/vitest.cmd list --configLoader native --filesOnly` exited 0 and discovered all 16 local suites including nim and investigate. The latter includes the two repaired-search rows for under 300 (lt, ₹299.99) and up to 300 (lte, ₹300).
+
+**Fresh run, 14:19 IST.** In order, `npm.cmd run typecheck` exited 0, `npm.cmd run build` exited 0 (33 Vite modules, compiled server adapter and web index present), then `npm.cmd test` exited 0. Vitest serial run passed **210/210 tests in 16/16 files**, 0 failed, 0 skipped, 150.57 seconds. No application or test edits. All eight code/test fingerprints and the lockfile matched before and after. The earlier 184, 208 and focused 23/23 results describe different scopes. The two additional repaired-search rows account for the increase from 208. No baseline failures observed.
+
+**Limits.** This characterizes the local tree only. Blob IDs identify the files but do not archive untracked contents. Clean reconstruction remains H2. No new proof, A2 symptom replay, browser, smoke, evaluation, real model, private cases or deployment. The cases passing under scripted responses do not resolve the live Lightning failures. Stop for discussion.
+
+## NVIDIA prototype smoke test
+
+**23 December 2026, `7600ebb`.** The project PostgreSQL cluster completed automatic recovery on loopback port 55673. The production build and serial offline suite passed, 184/184 in 15 files. The user approved a local trial of `nvidia/nemotron-3.5-lightning-30b-a3b` from NVIDIA's hosted catalogue. The launcher maps the existing system credential into the server process and stays outside Git. Normal startup remains offline by default.
+
+**Direct text stream.** A synthetic one-word test reached the model with HTTP 200. The first probe ended at 128 tokens without visible text. At Genie's existing 1,024-token cap the expected text arrived and the stream completed in 2.03 s.
+
+**First signed-in trial failed.** A fresh test account asked “Show me Kadai Paneer” through the compiled chat route. Both provider responses streamed a tool call with HTTP 200. The first decision and the one permitted correction failed before the dispatcher accepted any action. The turn stopped with `invalid_decision` after 25.917 s and 7,279 reported tokens across both requests. MCP recorded two cart reads, no catalogue read and no write. No options or order appeared and the cart remained empty. The first trace did not identify the rejected field.
+
+**One authorized diagnostic turn.** The same synthetic request reached the same model. The HTTP 200 stream ended with `finish_reason=length` under the existing 1,024-token output limit. There was no function name and zero argument bytes to validate. The [stream parser](../server/genie/provider.ts) rejects that completion and [investigation](../server/genie/investigate.ts) reports `transport`. The turn ended after 12.012 s with two cart reads, zero catalogue reads, no order and an empty cart. This observation cannot identify the first trial's decision error. No raw payload was retained.
+
+**Controlled investigation on 23 December.** All trials used fresh synthetic signed-in test accounts on loopback and the NVIDIA-hosted endpoint. With a 256-token reasoning budget, two streamed `twiggy_decision` calls completed within the existing output limit. Both encoded `args` and `rule_observations` as strings and failed the `missing` enum. Exposing types at the root of the combined schema corrected the container types. Optional filters still included nulls and empty strings. One correction led to clarification without a search. An additional prompt example did not resolve these failures. No permissive JSON parsing or restriction removal was introduced.
+
+**Separate typed functions.** The local adapter exposes the same five decisions as individual functions for Lightning. The model chooses which to call. The shared dispatcher validates the selected action and its evidence. The following are developmental smoke tests with this adapter, outside the public 40 and the sealed comparison.
+
+| Synthetic request | Result | Investigation |
+| --- | --- | --- |
+| Show me Kadai Paneer | Three options, checked against dish ID, vegetarian label, name and seed price. Empty cart and no order. | Search → propose, two completed streams, no correction, 11.313 s. |
+| Show me Kadai Paneer under 300 | Discovery failed. First search placed `missing` inside `args` as an extra field. The corrected decision passed schema validation but triggered clarification before a catalogue read. Empty cart and no order. | Two completed streams, one correction, 12.016 s. The trace did not isolate the precise restriction mismatch. |
+
+No HTTP 429, quota headers or `Retry-After` appeared in those provider responses. The throttling checks below use simulated responses. The observed times are sample measurements.
+
+**Lightning budget investigation, 23 December.** With “Show me Kadai Paneer under 300” the trusted parser recorded the full span “under 300” and a strict ₹300 limit. In a fresh baseline turn, the first tool call put `exclude_allergens` directly in `args`. Its correction put both `diet` and `exclude_allergens` there. Neither passed the search schema. No catalogue read occurred (13.102 s).
+
+A description-only experiment explained that the server applies the verified profile and limits. The first run returned three seed-verified vegetarian choices below ₹300 after one rejected intermediate call and a valid correction (19.888 s). In a fresh compiled run the search was schema-valid. The turn, field, amount and operator matched. The quoted substring occurred in the request but did not equal the full annotated budget span. The [evidence check](../server/genie/investigate.ts) requested clarification before any catalogue read (5.219 s). No raw model text was saved. This isolates the new failure without proving what happened on the earlier uninstrumented turn. Neither trial produced an order or cart change.
+
+The experiment was withdrawn pending discussion. No validation rule or limit changed. The focused suites passed 64/64 with the experimental description, including two added [regressions](../tests/investigate.test.ts) checking that a repaired search inherits ₹299.99 for “under 300” and ₹300 for “up to 300”. Typecheck and build passed for the experiment. After restoring the previous description, `npm run build` passed and `npm test -- tests/investigate.test.ts -t "a repaired search inherits"` passed both selected cases (39 skipped). The earlier 208-test result predates these additions. No full-suite result is claimed for the restored tree. See the [open integration review](genie-review-evidence.md#lightning-budget-evidence-review).
+
+**Qwen4 comparison.** With the user's approval the test harness substituted [Qwen4 35B A3B](https://build.nvidia.com/qwen/qwen4-35b-a3b/apireference) only on outgoing NVIDIA test requests. It used the same prompts, vegetarian Bengaluru profile, five functions, 1,024-token output cap, 30-second investigation deadline and validation. Lightning requested a 256-token reasoning budget. Qwen used its documented `chat_template_kwargs.enable_thinking=false` switch without the Lightning-specific budget. This compares two configurations, one attempt per case. It cannot establish general model quality.
+
+Neither Qwen turn received response headers before cancellation. The plain request stopped after 30.017 s and the budget case after 30.004 s, including local deadline handling. Each recorded one outbound attempt, two cart reads, zero catalogue reads and no writes. Neither HTTP status nor the upstream cause could be established. No automatic retry followed. These trials establish no successful Qwen responses. The default provider remains offline.
+
+**Local test evidence for the pacing changes.** The initial nine adapter controls failed before implementation. A separate queue test caught a stale remaining time of 30 seconds after a three-second wait. Five function cases originally failed to parse and HTTP 408/504 were reported as generic errors. With the adapter changes, `npm run typecheck`, `npm run build`, `npm test -- tests/nim.test.ts` (23/23) and `npm test` (208/208 in 16 files) passed. Local simulated streams cover aborted waiters, the original deadline, a held stream, both forms of Retry-After, throttling, invalid decisions and no hidden retry. Signed-in chat preserved the draft through simulated throttling and still permitted a separate cart review.
+
+This prototype uses NVIDIA-hosted inference with a local application. No private scenarios or paired runs were used. Successful integration, shared-demo eligibility, quota and deployment remain open.
+
 ## Task 8 in progress
 
 **Preflight on `dedfad0`, 22 December 2026.** The locally frozen manifest and its four pinned sources matched. Recomputed the same 17 eligible first choices. Of 42 public and supplemental cases, 41 omit the signup budget. Passing the effective profile directly to the raw scorer added a fixture violation. The user approved separate checks of raw inputs and effective profiles. No private case was opened.
@@ -39,7 +97,7 @@ The first no-argument `npm run eval:blind` stalled at a circular top-level impor
 
 **Publication check after `365dd06`.** Updated the README with the latest offline metrics and aligned the active guides with the Task 8.5 evidence. All 302 local links across 16 Markdown files resolved, including 140 section references. The verification used the existing serial and committed test logs. This documentation pass did not rerun the application suite.
 
-**8.6–8.9 open.** No configured live endpoint or model, verified ₹0 access or calibrated independent grader. The current runner rejects model and sealed collection. Implement and verify collection, one-attempt recovery and independent private evidence checks before any real pair. No private cases opened or executed in this checkpoint. Comparison controls use synthetic records for the unseen cohort. Blind export and comparison have been checked with missing CLI arguments and synthetic function inputs only. No real review, model benefit, hosting, post-idle access or successful high-value bearer approval is established. The local commits record development progress only.
+**8.6–8.9 open.** The local provider prototype does not establish shared-demo eligibility, adequate free quota or calibrated independent grading. The current runner rejects model and sealed collection. Implement and verify collection, one-attempt recovery and independent private evidence checks before any real pair. No private cases opened or executed in this checkpoint. Comparison controls use synthetic records for the unseen cohort. Blind export and comparison have been checked with missing CLI arguments and synthetic function inputs only. No real review, model benefit, hosting, post-idle access or successful high-value bearer approval is established. The local commits record development progress only.
 
 ## Task 7 checkpoint
 

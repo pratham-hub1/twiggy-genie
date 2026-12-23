@@ -919,3 +919,53 @@ test("new model loop enforces both counts, including invalid proposals and unava
     }
   }
 }, 15000);
+
+test.each([
+  ["under 300", "lt", 299.99],
+  ["up to 300", "lte", 300],
+] as const)(
+  "a repaired search inherits the trusted %s limit without restating profile fields",
+  async (quote, operator, ceiling) => {
+    const input = setup("Show me Kadai Paneer " + quote);
+    const calls: unknown[] = [];
+    input.call = (async (name, args) => {
+      calls.push({ name, args });
+      return empty;
+    }) as Call;
+    const fake = await scripted((_, i) => {
+      if (i === 0)
+        return stream({
+          ...search,
+          args: { query: "Kadai Paneer", diet: "veg", exclude_allergens: [] },
+        });
+      if (i === 1)
+        return stream({
+          ...search,
+          rule_observations: [
+            {
+              turn: "current",
+              kind: "budget",
+              quote,
+              value: { operator, amount: 300 },
+            },
+          ],
+        });
+      return stream(stopped);
+    });
+    try {
+      const result = await investigate(input);
+      expect(result.trace).toMatchObject({ corrections: 1, reads: 1 });
+      expect(calls).toHaveLength(1);
+      expect(calls[0]).toMatchObject({
+        name: "search_restaurants",
+        args: {
+          query: "kadai paneer",
+          max_price: ceiling,
+          constraints: { budget: { amount: 300, operator } },
+        },
+      });
+    } finally {
+      fake.close();
+    }
+  },
+);

@@ -7,6 +7,7 @@ Twiggy Genie is a food ordering simulator. The React assistant and external MCP 
 **Tasks 1–7 and steps 8.1–8.5 passed locally.** [Task 8 development checks](docs/local-verification.md#task-8-in-progress) cover the public fixtures, two separate mechanisms and simulated comparison controls on `codex/genie-investigation`.
 
 - **Signed-in chat** uses offline rules by default. Configured discovery and swaps can investigate through bounded search and menu reads. Local tests use scripted HTTP responses. Direct commands and checkout stay under server control.
+- **NVIDIA prototype** returned three verified choices on a signed-in dish lookup. Lightning's budget-qualified lookup remains unreliable. A description-only trial passed once, then failed the exact budget quote check on repetition. Both Qwen4 comparison turns timed out. [Trial results and failed attempts](docs/local-verification.md#nvidia-prototype-smoke-test) are separate from the offline results below.
 - **Offers and recovery** bind choices to verified basket terms. The browser acknowledges displayed offers before enabling selection. Chat records event IDs and reconciles interrupted edits and purchases without automatic resubmission.
 - **Remaining work** includes paired evaluation (Task 8). [Live and evaluator checks](docs/correctness-plan.md#verification-matrix) remain separate.
 
@@ -50,7 +51,23 @@ To test discovery, try “show 2 Kadai Paneer under 600”. Reply “portions”
 
 The browser streams tool names and text over a newline-delimited JSON response. The live cart refreshes independently of suggestions and historical receipts. Review cart or the exact phrase “preview order” requests a fresh checkout review. An external edit withdraws the old checkout action when the changed cart is observed. An unavailable selection leaves the cart unchanged. When alternatives are available, choose a numbered option before adding it. Follow-up edits and confirmation are checked against the observed cart or preview. A separate protected page at `/approve/<confirmation_id>` handles additional approval for an external assistant.
 
-The default **offline demo** uses rule-based interpretation for local workflow testing. Its vocabulary is limited and it cannot demonstrate model quality. The server adapter accepts GENIE_PROVIDER=openai-compatible with GENIE_ENDPOINT set to a complete chat-completions URL, GENIE_MODEL and a server-only GENIE_API_KEY. It accepts structured `twiggy_decision` calls for search, menu, proposal, clarification or stopping. Trusted code dispatches the actual MCP tools and renders results. Approval is outside the provider tools. The default configuration makes no paid or remote inference calls.
+The default **offline demo** uses rule-based interpretation for local workflow testing. Its vocabulary is limited and it cannot demonstrate model quality. The server adapter accepts GENIE_PROVIDER=openai-compatible with GENIE_ENDPOINT set to a complete chat-completions URL, GENIE_MODEL and a server-only GENIE_API_KEY. The generic adapter accepts structured `twiggy_decision` calls for search, menu, proposal, clarification or stopping. Trusted code dispatches the actual MCP tools and renders results. Approval is outside the provider tools. The default configuration makes no paid or remote inference calls.
+
+### Optional NVIDIA prototype
+
+For local testing with a permitted [NVIDIA development endpoint](https://docs.api.nvidia.com/nim/docs/product), set these variables in the server process after building. The example assumes the NVIDIA key is already available as `LLM_API_KEY`. Keep credentials out of Git. Use synthetic inputs only. This sends the request and relevant conversation and catalogue evidence to NVIDIA.
+
+```powershell
+$env:GENIE_PROVIDER = 'openai-compatible'
+$env:GENIE_ENDPOINT = 'https://integrate.api.nvidia.com/v1/chat/completions'
+$env:GENIE_MODEL = 'nvidia/nemotron-3.5-lightning-30b-a3b'
+$env:GENIE_API_KEY = $env:LLM_API_KEY
+npm start
+```
+
+Use a fresh shell for offline checks. The [Lightning API](https://build.nvidia.com/nvidia/nemotron-3.5-lightning-30b-a3b/apireference) accepts a reasoning budget. This adapter requests 256 tokens within a 1,024-token output cap. It presents five typed decision functions. The server still validates the selected action and dispatches MCP calls.
+
+[NVIDIA free-tier limits](https://forums.developer.nvidia.com/t/api-rate-limit-increase-is-not-granted-by-requesting-it-here/368420/1) vary with model, use and demand. The local NIM queue allows one active stream per process and spaces starts by at least three seconds. A 429 pauses dispatch for the indicated delay, with a 60-second fallback. The 30-second investigation deadline includes the queue. Other processes sharing the key and upstream load can still cause throttling or timeouts. See [local controls](tests/nim.test.ts).
 
 ## Reproduction
 

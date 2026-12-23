@@ -12,6 +12,8 @@
 
 ## Execution checkpoint
 
+**23 December extension** · The [restriction and consent checklist](2026-12-23-genie-restrictions.md) and four defaults are approved. Only [A1 baseline](../../local-verification.md#a1-local-baseline) has run. Stop before A2. Historical results and sealed gates remain unchanged.
+
 The user authorized phased local execution on 22 December 2026. **Tasks 1–7 complete locally through `3dedcea`. Task 8 development checks through 8.5 passed locally at `924e80d`.** Step 6.4 includes the [approved minimum browser support](../../../Notebook.md#build-sequence-and-current-checkpoint). The [checkpoint history](../../local-verification.md#revised-checkpoint-history) records actual commits, failures, focused reruns and full suites. A checked step records completion at its task boundary. The following qualifications apply to the original instructions below.
 
 - Task 1 added an early signed-in check for exact line identity. The 24 private cases are sealed. Calibration anchors remain provisional until independently checked before grading in Task 8.

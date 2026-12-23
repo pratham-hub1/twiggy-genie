@@ -352,6 +352,7 @@ export async function investigate(input: Investigation): Promise<Resolution> {
             input.provider(
               {
                 input: context(),
+                remainingMs: () => budget.remaining,
                 usage: (u) => {
                   used = u;
                 },

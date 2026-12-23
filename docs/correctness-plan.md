@@ -69,6 +69,8 @@ The proof applies to constraints the server has received. An external assistant 
 
 ## Verification matrix
 
+[A1 baseline](local-verification.md#a1-local-baseline) · Local typecheck, build and 210/210 offline tests passed on the recorded working tree. Clean reconstruction, live behavior and new design obligations remain open.
+
 The [locked decisions](../Notebook.md#locked-requirements-and-decisions) govern acceptance. B refers to the [archived plan](superpowers/plans/2026-12-21-twiggy-genie.md), T to the [revised tasks](superpowers/plans/2026-12-21-genie-investigation.md), P to [conditional proofs](genie-investigation-proofs.md) and R/E to [review findings](genie-review-evidence.md). [Task 6 results](local-verification.md#task-6-baseline) cover the local signed-in integration. [Task 7 results](local-verification.md#task-7-checkpoint) cover the browser, SDK and compiled startup. Each final column lists separate obligations.
 
 | Requirement | Proof and task | Local evidence during Task 8 | Remaining check |
@@ -77,7 +79,7 @@ The [locked decisions](../Notebook.md#locked-requirements-and-decisions) govern 
 | M2 · Eligibility and basket | P2, P3a–d, T3–4 | [Catalogue](../tests/catalogue.test.ts), [cart](../tests/cart.test.ts), [evidence](../tests/evidence.test.ts) and [selection](../tests/selection.test.ts) cover D1955, basket ETA, price, destination and spice races. [Chat tests](../tests/turns.test.ts) and Chrome exercise stale choices. | Check deployed timing. |
 | M2 · Lifecycle | [Tracking](workflow-proofs.md#tracking-cancellation-and-restart), B4 | [Orders](../tests/orders.test.ts) cover transitions and cancellation boundaries. Chrome renders recovered edits and cancellation. | Check live lifecycle timing. |
 | M3 · Eight required tools | [Placement](workflow-proofs.md#preview-approval-and-placement), P7, B4–5, T4 | [SDK](../tests/mcp.test.ts) and [checkout](../tests/checkout.test.ts) cover the bearer path and required confirmation. [Full transcript](local-verification.md#local-client-transcript) is historical. The [ordinary journey](mcp-contract.md#judge-compatibility) passed SDK smoke without optional arguments. | Verify the deployed client after idle. |
-| M4 · F1–F3, F5–F6 · Discovery | P1–P3, T2–3, T5 | [Permission](../tests/permission.test.ts), [signed-in chat](../tests/genie.test.ts) and [scripted investigation](../tests/investigate.test.ts) check intent, counts, relevance, reads and proposal evidence. Chrome rendered choices and open alternatives. | T8 measure real model participation and outcomes. |
+| M4 · F1–F3, F5–F6 · Discovery | P1–P3, T2–3, T5 | [Permission](../tests/permission.test.ts), [signed-in chat](../tests/genie.test.ts) and [scripted investigation](../tests/investigate.test.ts) check intent, counts, relevance, reads and proposal evidence. Chrome rendered choices and open alternatives. [NIM prototype checks](local-verification.md#nvidia-prototype-smoke-test) include a real discovery and a failed budget-qualified lookup. | Verify reliable constrained requests, then measure matched model and baseline outcomes. |
 | M4, G1 · Display and stale actions | P3a–d, P7, T4 | [Turn tests](../tests/turns.test.ts) cover acknowledgement, switch expiry and stale terms. [Chrome](../scripts/browser.ts) covers delayed activation, duplicate and late ACKs, switch expiry, tool trace, basket ETA and stale clicks. | Verify deployed behavior after idle. |
 | M5 · F4 · Consent | P1, P7, T2, T4 | Chat and checkout tests cover restrictions and signed-in confirmation. [Case 41](../tests/reference.test.ts) checks a persisted high-value order. Chrome exercised two high-value replies and the external approval page. | [High-value evaluator success](checkout.md#external-high-value-approval) remains open. |
 | M4–M5 · F7 · Interrupted writes | P4, P4a, P7, T4–6 | [Restart tests](../tests/turns.test.ts) distinguish the earlier receipt from a changed draft, withhold success without proof, fence late edits and keep recovery-only IDs consumed. Chrome displays the historical result separately from the current cart. | Check recovery through the deployed transport. |
@@ -85,6 +87,20 @@ The [locked decisions](../Notebook.md#locked-requirements-and-decisions) govern 
 | Engineering and submission | [Integration](workflow-proofs.md#end-to-end-traces-and-implementation-evidence), P7 | [Typecheck, build and full suite](../README.md#reproduction) passed locally. | T8 and authorized live verification remain outstanding. |
 
 For each completed checkpoint add commit, environment, exact command, observed counts, failing case, resolution and evidence link to [verification evidence](local-verification.md). Keep historical results immutable. Separate program tests, simulations, model observations and public-host results. G2, G3 and optional bonuses remain [deferred](../Notebook.md#deferred-decisions).
+
+## Reliability review scenarios
+
+The [restriction and consent checklist](superpowers/plans/2026-12-23-genie-restrictions.md#coverage-and-file-ownership) maps the design review to module checks. All new checks are prospective. The independent batch prerequisite remains separate.
+
+These are proposed checks for the [extended checklist](../Notebook.md#reliability-and-evaluation-extension). The [review evidence](genie-review-evidence.md#reliability-and-evaluation-review) records the current gaps. No frozen scorer, benchmark or public contract change is implied.
+
+| Scope | Counterexample to exercise | Independent acceptance check |
+| --- | --- | --- |
+| F9–F10 | Healthy case, repeated timeout, healthy case. Repeat with an exception during replay. Interrupt before the report is finalized. | Compare issued case IDs with preserved observations. Each started case needs one disposition, including unresolved interruptions. Keep retry traces under the same case. A missing required observation prevents a complete verdict. If isolation fails, stop and mark the batch incomplete. Never replay an uncertain write to repair a report. |
+| F11–F12, F14, F16 | Compare malformed nesting, valid syntax with partial evidence, and valid evidence for a ₹300 item under strict and inclusive caps. Vary quantities and existing basket value. | Inspect the transmitted schema, decoded arguments, source phrase, actual tool request and resulting state separately. At a resulting total of ₹300, “under ₹300” fails and “up to ₹300” passes the price check. Other eligibility checks remain independent. |
+| F13–F14 | Exercise the [documented setup](../README.md) from a clean revision. Include a fresh bearer user, signed-in browser, offline eval and both review CLIs. | Record dependencies, environment without secrets, build, startup, test counts and exit reasons. Distinguish an expected configuration refusal from a loader failure. Verify default judge access without optional guards. |
+| F15–F18 | Replay a switch decline, an expired offer and a lost edit response followed by an external edit. Remove or reorder one required approval in a copy of the trace. | Compare raw profile, active limits, offers, receipts, revisions and orders at each transition. Verify prior outcome separately from current state. A matching final total cannot excuse an unauthorized intermediate transition. |
+| F19–F20 | Mix a first-attempt success, corrected success, timeout and missing usage. Include a previous report in the environment. | Recompute metrics solely from the selected run. Count one case per outcome and every actual provider attempt. Label overlapping causes. Report latency percentiles with sample size and scope. Incomplete usage prevents a known aggregate. Keep supplements separate and preserve the original comparison gate. |
 
 ## Task 5 documentation audit
 

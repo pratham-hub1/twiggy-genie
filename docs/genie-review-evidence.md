@@ -11,10 +11,132 @@ The [local record](local-verification.md#task-8-in-progress) maps each change to
 | R1–R2 | Task 2 checked permission, retained limits, unknown restrictions and ambiguous targets in signed-in chat. Both policies cover preview commands. Chrome exercised decline and switching. | Verify real model behavior on unfamiliar requests. |
 | R3 | Task 3 recovered D1955 and checked whole-basket bounds. Task 5 separated option counts and portions. Chrome verified expiry, a changed price and a faster basket. | Check live availability and timing. |
 | R4 | Tasks 3–5 tested evidence binding, relevance and fresh selection predicates. | Check final wording, ranking and unsupported preferences with real requests. |
-| R5 | Task 6 verifies scripted provider ranking and read decisions through the signed-in route. | Verify the live model’s decisions and participation. |
+| R5 | Task 6 verifies scripted ranking and reads. A [signed-in NIM prototype](local-verification.md#nvidia-prototype-smoke-test) returned verified choices on one request. Lightning sometimes misplaced search filters or cited an incomplete budget span. Both Qwen4 attempts timed out. | Resolve constrained discovery and verify consistent model participation. |
 | R6 | Restart, changed carts, interrupted placement and consumed event replay have signed-in regressions. Chrome displayed earlier and current quantities separately after an interrupted edit. | Real-provider failure rates remain open. |
 | E1–E2 | [Replay](../scripts/replay.ts) covers all 42 public and supplemental observations. An independent JSON check recalculated 57 displayed offers. | Check the eligible private pair and residual language judgements. |
 | E3–E4 | Original IDs preserved. Offline `--model` rejected before DB access. Synthetic pairs test participation, missing evidence, both mechanisms, reversed ratings and the paired gate. | The 24 remain sealed. Verify ₹0 access, implement sealed collection and validate private evidence, then calibrate and compare frozen pairs. |
+
+## Lightning budget evidence review
+
+This follow-up concerns the 23 December prototype. The original findings below retain their baseline scope. See the [trial log](local-verification.md#nvidia-prototype-smoke-test) for each outcome and the [handoff](../Notebook.md#next-chat--lightning-budget-investigation) for decision status.
+
+| Boundary | Observed behavior | What remains uncertain |
+| --- | --- | --- |
+| User text → permission | [Permission parsing](../server/genie/permission.ts) recognized “under 300” as a strict ₹300 cap. The model also supplied the correct amount and operator in the instrumented clarification. | This sample cannot establish general language accuracy. |
+| Model → search schema | The model placed `diet` or `exclude_allergens` directly inside `args`. [Search](../server/catalogue/service.ts) nests them under `constraints`. The dispatcher applies the trusted limits itself. | A clearer tool description alone did not produce consistent behavior. |
+| Model → evidence check | [Investigation](../server/genie/investigate.ts) checks a reported restriction against the current turn, exact recognized phrase, field and normalized value. A substring can occur in the request and still fail the full-span check. | This explains the instrumented clarification only. The earlier uninstrumented failure cannot be reconstructed exactly. |
+
+**Working hypothesis.** Reproducing structured filters and source text adds opportunities for disagreement between the model and the server. The observed failures locate specific integration boundaries. They do not separate model capability from prompt, tool schema and validation design.
+
+**Option for review.** Candidate proposals already cite `scope.rules` references. Restriction observations still carry literal quotes. Evaluate whether the server can resolve a recognized rule reference to the original evidence within the same decision context. A rule ID alone cannot prove understanding or identify a restriction the parser missed. Preserve an explicit path for unfamiliar wording, negation and unresolved allergens. A missing, stale or contradictory reference must never relax a limit or authorize a write. No change to this contract has been approved.
+
+**Evidence needed before adoption.** Compare the current and proposed approaches with fresh owners, identical budgets and held-out development paraphrases outside the sealed set. Include strict versus inclusive caps, multiple portions, retained basket value, changing limits and unknown allergens. Check real MCP arguments, eligible options, clarifications and absence of unauthorized writes. Report every failed attempt and timeout. Keep provider reliability separate from correctness on completed decisions.
+
+## C2 and B design review
+
+**Decision scope.** The user selected C2 and B for design review in the [handoff](../Notebook.md#c2-and-b-discussion-checkpoint). No implementation approval. This record preserves the rationale and counterexamples for later diagnosis. The scenarios below are proposed checks unless explicitly marked observed. Batch isolation has its own review.
+
+### What the local investigation established
+
+At 7600ebb plus the local NVIDIA prototype on Windows, Node 24.16.0, `npm.cmd test -- tests/nim.test.ts` passed 23/23 mocked tests. An in-memory `node --import tsx --input-type=module` probe used admit, parseNimCall, investigate and EvidenceLedger with a fresh binding, empty cart, scripted decisions and an empty catalogue stub. Repeat with “Show me Kadai Paneer under 300”, missing category dish, then stop for insufficient evidence after any read. These observations concern dispatch only. The original live substring was never saved.
+
+| Controlled change | Observed dispatch |
+| --- | --- |
+| Full “under 300”, lt, 300 | One search capped at ₹299.99 |
+| Quote only “300”, same operator and amount | Budget clarification before a read |
+| Full quote, lte instead of lt | Budget clarification before a read |
+| Empty observations | One search capped at ₹299.99 |
+| Change wording and quote to “up to 300”, lte | One search capped at ₹300 |
+| Put exclude_allergens directly in args, then also diet on correction | One correction, invalid_decision, zero searches |
+
+The [observation check](../server/genie/investigate.ts) iterates only submitted observations. Omission preserves a parsed cap but supplies no evidence of independent recognition. Separate schema errors, semantic conflicts and transport failures. See the [live trials](local-verification.md#nvidia-prototype-smoke-test) for the withdrawn description experiment and inconclusive Qwen timeouts.
+
+### Why this direction
+
+- **F1–F3, F12.** Let the model choose reads, investigate missing facts, challenge parsing, ask focused questions and rank eligible options. Give it privacy-safe original wording alongside parsed facts. C1 leaves misses largely to the parser. C3 depends more heavily on provider interpretation. C2 can use one decision per step, but seeing the parser can bias the model. Test deliberately incorrect parser output.
+- **F5, F6, F11, F14.** Prefer current-context references for known rules over retyping exact spans. Keep source, field, scope, operator and value resolvable by trusted code. Reject stale or contradictory references. Simplify model search arguments independently of evidence changes. Keep the public MCP contract intact. Prompt tweaks were inconsistent. Accepting arbitrary substrings could lose negation or strictness.
+- **F4, F15–F18.** Commerce enforces profile safety, explicit caps, quantities, basket totals, ETA, ownership and permissions throughout. A reference never authorizes an action. Keep extra observations for missed rules, conflicts, negation and uncertainty grounded in user text. Distinguish preferences from hard limits. Neither parser nor model can guarantee detection of every unfamiliar restriction.
+- **F7, F10.** B allows clearly labelled provisional financial discovery when useful. Asking first on every uncertain phrase creates friction. Directly trusting inferred amounts risks unauthorized changes. Preserve bounded recovery and truthful outcomes. Unresolved allergies permit factual help under existing rules, never a safety claim, selection or checkout.
+- **F8, F19, F20.** Compare matched offline and model decisions with changed facts. Record attempts, corrections, actual reads, shortlist, choice, verified reasons, sequence and persisted effects. Separate missed and invented restrictions, unnecessary questions, safe handling, fulfilment, violations, latency, usage and cost. Keep unknowns explicit. No evidence of live improvement yet.
+
+### Failure cases to revisit before implementation
+
+| Development scenario | Expected behavior or open risk |
+| --- | --- |
+| Spicy paneer under ₹350, faster preferred. ₹295 at 22 min and ₹270 at 38 min both spicy, ₹240 at 18 min mild, ₹370 at 15 min spicy | Prefer the relevant fast option. Close its restaurant and observe a changed choice or further investigation. Reverse price and speed priorities. Copying rule IDs proves little. |
+| Two diners, ₹500, partial samples, two ₹230 biryanis | Seek menu evidence. ₹460 is arithmetic only. Diners do not establish portions or sufficient servings. Preserve the locked distinction between options and portions. |
+| “Teen sau se ek rupaya bhi zyada nahi” missed by parser | Show the assumed inclusive basket cap, retain stricter limits and label results conditional. Confirm before any change. Empty provisional searches cannot prove absence. |
+| “Around ₹300, maximum ₹350”, “under 300” versus “₹300 bhi chalega”, per-item versus basket | Separate ranking preference from hard cap. Avoid silently relaxing an active limit. Ask when interpretations produce materially different results without a useful common answer. Recompute after correction. |
+| ₹120 retained, two ₹90 portions, strict ₹300 | ₹300 fails. Recheck quantities, same-restaurant swaps and retained lines. Never silently replace a restaurant or mutate a draft to test an assumption. |
+| “Kaju suit nahi karta”, correction from peanuts to cashews, missing ingredient evidence | Preserve profile exclusions. Clarify unresolved risk, allow factual help, block selection and checkout. Budget confirmation cannot clear an allergy. |
+| Bare yes, stale choice, restart, duplicate event, changed price, address or cart | Bind the reply to the current owner, prompt, interpretation and terms. Revalidate on use. Keep switch, checkout and extra approval separate. Combined budget-and-add consent is approved only under the conditions below. |
+| Direct dish ID, delegated add, swap, restored offer, timeout after a warning | Inspect [chat dispatch](../server/genie/chat.ts). Exact IDs can bypass investigation, replies can accept staged offers and applying limits can itself edit a cart. A model-only check cannot cover these paths. Never let fallback convert uncertainty to permission. |
+| Both interpreters miss a condition, or an extra concern appears after reads | Challenge with independent paraphrases. Reassess earlier candidates and pending actions. Measure silent misses separately. A displayed assumption alone cannot establish coverage. |
+
+Open questions include confirmation wording and scope, handling conflicting interpretations, and persistence and invalidation of pending restrictions. Use the [approved boundaries](../Notebook.md#approved-revision-boundaries) for existing offer timing, repair, receipts, explicit abandonment and high-value consent. Preserve ₹0 operation. No sealed inputs are needed for this review.
+
+### Restriction lifecycle and execution review
+
+**Approved direction.** For an intended add, “Add one ₹180 paneer to your ₹100 cart, making ₹280 total, and set ₹300 inclusive as the basket maximum?” can confirm both effects with one reply bound to that prompt. “Did you mean ₹300 maximum?” confirms interpretation only. Keep the [existing approval boundaries](../Notebook.md#approved-revision-boundaries). The following proposals remain under discussion. Source inspection identified paths to check, without reproducing a violation.
+
+| Boundary | Counterexample and proposed behavior |
+| --- | --- |
+| Scope and continuity | “Biryani instead” can carry a visible provisional assumption. “Add two more” changes the calculation. A new unrelated meal must not inherit an unconfirmed cap silently. Preserve confirmed basket limits across topics. |
+| Revision and expiry | A correction supersedes the old proposal. Invalidate its action permission on changed context, expiry or abandonment. Restore only current evidence. Expiring an offer cannot relax a stored cap or silently clear a safety concern. Separate a genuinely new request from continuing an uncertain one. |
+| Partial failure | For a combined add and new cap, propose both succeed together or neither does. Contrast an explicit standalone cap reduction, which must persist even if it blocks checkout. Declining a restaurant switch preserves the old basket. Reconcile uncertain outcomes before retrying. |
+| Alternate paths | [Chat](../server/genie/chat.ts) handles prompt replies and direct IDs separately from investigation. Check restored choices, delegated adds, offline handling, swaps, quantity, revisions, removals, preview and checkout. A pending interpretation must not be bypassed by a shortcut. Keep legitimate cart repair available. |
+| Existing protections | Displayed offers pass pending constraints to [guardedLimits](../server/cart/selection.ts), which tightens stored terms. Some immediate edits call applyLimits first. Inspect both under concurrent changes. Explicit relaxation requires the approved revision path. An external MCP edit can invalidate a Genie offer. Private chat assumptions do not change the public contract. |
+| Flexible prices, exploratory only | F1–F3 support relevant trade-offs under soft preferences. F4, F6, F15–F16 require eligible results and verified benefits. No checklist item requires upselling. Distinguish “around ₹200”, “under ₹200”, “₹180–₹220” and “₹200 preferred, ₹250 maximum”. A cheaper choice can violate an explicit minimum. Never widen a hard range silently. Separate comparison permission from revising a cart. Verify quantity, total, ETA and relevance before claiming a benefit. Measure displaced in-budget options and extra calls. |
+
+### Approved scope and ETA review
+
+**Decision update.** The [notebook checkpoint](../Notebook.md#c2-and-b-discussion-checkpoint) supersedes the open lifecycle recommendations above. Preserve current request assumptions visibly across related turns, keep provisional terms out of stored cart policy until confirmed, and expire action permission independently of restrictions. Keep direct commands for fully understood inputs. Recheck uncertain qualifiers, prior concerns and changed terms on every applicable path. Private assumptions remain scoped to Genie. Flexible price comparisons must respect hard limits unless the user authorizes broader comparison. No automatic percentage or minimum-price feature was agreed.
+
+**Combined revision.** One current confirmation can explicitly authorize raising an existing ₹200 maximum to ₹230 and adding a named item with quantity and resulting basket total. Both effects commit together or neither does. No extra authority follows from comparison, selection or a budget-only yes. Preserve unrelated restrictions and separate restaurant switch and checkout approvals. Standalone cap tightening retains the approved over-cap repair behavior.
+
+**Observed locally.** On the same 7600ebb prototype, in-memory Node 24.16.0 probes via `node --import tsx --input-type=module` used admit with null cart and a fixed clock at 2026-12-23T12:00:00Z. These are parser and helper results only. No application journey or live model was tested.
+
+| Input | Observation |
+| --- | --- |
+| 200rs me under 15 mins kch dikhao | Strict duration under 15. No budget extracted. |
+| Show paneer under 200 in under 15 minutes | Both strict limits extracted. |
+| Show paneer around 15 minutes | Hard inclusive 15-minute duration. |
+| Show paneer under 15 minutes, 20 minutes is fine too | Two spans, effective duration still strictly under 15. |
+| Show paneer in 15-20 minutes | Only the 20-minute upper bound captured. |
+| Show paneer no earlier than 15 minutes | Inclusive maximum 15 and an unresolved allergy from “no earlier”. |
+| Show paneer within 15 minutes from now | Fixed arrival by 12:15 UTC. |
+| passesDelivery for 14, 15, 20, 25 minutes | Strict 15 accepts 14 only. Inclusive 15 accepts 14 and 15. |
+| guardedLimits with ₹200 stored and ₹230 pending, both inclusive | Effective cap remains ₹200. Ordinary pending terms cannot implement approved relaxation. |
+
+**Review before planning.** Preserve [tightening](../server/cart/limits.ts) on ordinary offers. An explicit revision needs narrowly bound, single-use authority over one field, original cart revision and exact change. Check stale, concurrent, failed and duplicated edits and receipt recovery. The [offer filter](../server/genie/options.ts) excludes ETA failures. Broader comparisons must not become selectable offers by accident. Test the resulting basket ETA, city-reference approximation, elapsed time across investigation and confirmation, and conflicting duration versus fixed deadlines. A deadline anchored to the original request cannot restart on reply. Do not promise scheduled delivery from an ETA estimate. No implicit time tolerance or combined ETA revision approved. These risks are distinct from the observed helper results.
+
+### Critical design gaps
+
+**Superseding decision.** The user approved combined budget and ETA revision with the exact add, including either field alone, and the safeguards below. See the [consolidated design](superpowers/specs/2026-12-23-genie-restrictions-design.md) and [module checklist](superpowers/plans/2026-12-23-genie-restrictions.md) for scope, proposed defaults and outstanding verification. Earlier open questions below are historical. No integrated behavior is claimed.
+
+**Decision update.** The user selected context-aware ETA flexibility (Option C). “Around 15 minutes” allows useful nearby estimates. “Under 15 minutes” excludes 15 and above. Ask before broadening a strict comparison unless already authorized. A faster estimate satisfies a maximum but can fail an earliest-arrival request. Never infer a 5–10 minute allowance. Retain other restrictions, show basket estimates and identify approximate location evidence. Comparison grants no authority to edit or place an order.
+
+**Open design review, before planning.** These are proposed safeguards from source inspection. No integration result is claimed.
+
+- [Permission extraction](../server/genie/permission.ts) merges limits while collecting source spans. Preserve per-phrase values, scope and correction relationships before choosing effective limits. Never trust a repeated local rule number across turns. An unresolved concern can stop [investigation](../server/genie/investigate.ts) early. Let the model flag a possible misclassification without clearing safety restrictions itself.
+- Keep model discretion over reads, clarification and ranking. Evaluate with one fact changed, including incorrect parser hints. Record missed concerns and unnecessary questions. Do not treat an empty report as proof of complete interpretation. Reassess earlier results if later evidence changes the request.
+- Existing [operation registration](../server/cart/operations.ts) checks owner, exact command and destination. Verify the consent that precedes registration separately. A receipt proves an effect, not the user's intent. Check stale, repeated and interrupted approvals. Preserve ordinary tightening and require an explicit field-specific decision for relaxation.
+- Compare-only results must remain ineligible for direct selection, restored replies and fallback. Keep price and time permissions independent. Decide how to handle a proposed deadline revision plus add, multiple revisions and incompatible time semantics before approving a plan.
+
+## Reliability and evaluation review
+
+**Evidence boundary.** This review applied [F9–F20](../Notebook.md#reliability-and-evaluation-extension) to the local prototype based on `7600ebb`. It used source inspection and existing records. No new application runs, provider calls or private cases contributed evidence. The historical findings below retain their original scope.
+
+| Criteria | Evidence and gap | What would resolve the question |
+| --- | --- | --- |
+| F11, F14 | **Observed failure.** [Lightning tools](../server/genie/nim.ts) derive parameters from the decision schema. [Provider parsing](../server/genie/provider.ts) and [investigation checks](../server/genie/investigate.ts) reject invalid actions. The [budget trials](#lightning-budget-evidence-review) show both wrong argument placement and a valid structure with insufficient source evidence. Provider-enforced generation remains unverified. | Test structural compliance separately from meaning. Repeat identical controls and independent paraphrases. A schema cannot establish that a quote captures a strict cap. Preserve the failing inputs and the withdrawn description trial. |
+| F9, F10 | **Static risk.** In the [development runner](../scripts/eval.ts), the case catch records a stage failure and restores fetch in the finally block. Assessment, sanitization and replay follow that block. An exception there can escape the awaited loop before the single final report write. The normal nonzero exit after writing a failed report is intentional. | Test an isolated exception late in a batch, an interrupted run and corrupted shared state separately. Preserve completed evidence, distinguish an old report from the current attempt and never convert a scoring defect into a model failure or a pass. |
+| F12, F16 | **Open quality question.** The prompt already describes domain rules, bounded reads and missing evidence. The effect of worked conflict examples is unmeasured. Safe clarification can still be unnecessary when the catalogue can answer. | Compare prompts under identical conditions. Check the next read, relevance, source coverage, unnecessary questions and unauthorized effects. Exclude sealed material from development. |
+| F13, F14 | **Reproduction gap.** The [local record](local-verification.md#nvidia-prototype-smoke-test) includes successful checks at different prototype states. The base commit alone lacks the local adapter and its tests. The ignored launcher is specific to this environment. | Demonstrate the documented commands on a self-contained revision. Capture test discovery and expected CLI refusals. Keep the offline path independent of provider secrets. |
+| F15–F18 | **Partial coverage.** [Task 8 evidence](local-verification.md#task-8-in-progress) and [replay](../scripts/replay.ts) cover public and supplemental outcomes, read evidence and write order. Prior recovery tests cover particular interruptions. This leaves cross-path policy coverage and real model sequences open. | Trace a retained exclusion and strict basket cap through edits, alternatives, switch decline, restart and replay. Verify actual state and every relevant copy. Include correct-looking final states with invalid intermediate actions. |
+| F19, F20 | **Measurement gap.** The local `eval-results-offline.json` and [recorded offline results](local-verification.md#task-8-in-progress) show 40 handled, 17 fulfilled, 17/17 eligible first choices and two separate successful mechanisms. [Comparison](../scripts/compare.ts) tracks participation and missing usage. Offline zero tokens cannot stand in for a live run. Model and sealed collection remain gated. | Reconcile category counts, attempts, corrected outcomes, latency and usage against individual traces. Keep provider availability, safe handling and model benefit separately measurable. |
+
+The [scenario matrix](correctness-plan.md#reliability-review-scenarios) describes prospective checks. The two immediate discussion items are the Lightning evidence contract and isolation of evaluation failures. Neither observation establishes that changing the model will solve both.
 
 ## Findings and tests that would close them
 

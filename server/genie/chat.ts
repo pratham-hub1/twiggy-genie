@@ -678,6 +678,16 @@ async function respond(
     if (revision !== (await destinationRevision(p.owner)))
       throw new Problem("QUOTE_CHANGED");
     if (result.kind === "stop") {
+      if (result.reason === "rate_limit" || result.reason === "timeout") {
+        return {
+          outcome: "error",
+          stop: result.reason,
+          text:
+            result.reason === "rate_limit"
+              ? "The recommendation service is busy. Please try again later. Your cart is unchanged."
+              : "The search took too long. Your cart is unchanged. Please try again.",
+        };
+      }
       const absence =
         result.reason === "proven_absence" || result.reason === "budget";
       return {

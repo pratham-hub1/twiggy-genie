@@ -49,6 +49,8 @@ For a turn t, the trusted ledger E maps references to observed facts bound to ow
 
 **Dish and venue relevance.** Assume the trusted scope identifies the requested dish phrase, venue, cuisine and spice bound correctly. For each observed row define D as a contiguous whole-word dish match (or exact dish ID), R as venue equality, and H as open status plus the cuisine and spice checks. An omitted condition is true. An exact offer requires H ∧ D ∧ R and a valid projected basket. The MCP search predicate can match the restaurant alone. Such a hit cannot establish D. If D fails, a named alternative needs a shared food word, a valid basket and an alternative label. If only R fails, a matching dish at another open venue can be an alternative. Neither alternative authorizes a direct edit. A shared word proves no ingredient or allergen guarantee.
 
+**NIM admission and the deadline.** Under A5, let sᵢ denote admission to the provider slot and fᵢ its release, using a monotonic clock in one process. The next job waits for release and rechecks the start gap, so sᵢ₊₁ ≥ max(fᵢ, sᵢ + 3 s). In a half-open 60-second interval at most 20 starts can be admitted, since 21 require a span of at least 60 seconds. A cooldown can only reduce admissions. Waiting consumes the original turn budget. A cancelled waiter cannot issue a later request after cancellation is observed. This bound concerns local admissions. It does not predict upstream arrival times, concurrent users of the key in other processes or available quota. [Adapter tests](../tests/nim.test.ts) simulate cooldown and abort boundaries.
+
 **Read reservation.** With one action per attempt and at most one read per action, at the start of attempt three there have been at most two reads. A correction can lower this number. When the policy still needs target evidence, redirect the last eligible read to the original request within this attempt. There are then at most three reads and one remaining attempt. That attempt can rank observed offers or finish without a recommendation. A read, repair or timeout cannot itself select a default candidate. A targeted lookup can still be truncated. Only a covering empty result supports a city-wide absence claim. The offline policy starts with the scoped lookup. These implications are conditional on recognized language and current source data.
 
 For a milder named swap require same restaurant, distinct replacement, verified named class, eligibility and spice(new) < spice(old). Intersecting all five predicates prevents a lower spice score from overriding the name. D0606 at spice 0 fails the paneer condition, while D0602 at spice 1 satisfies the name and spice conditions relative to D0618 at 4. Other constraints may exclude D0602 too. Subjective preference quality has no deterministic proof.
@@ -344,6 +346,8 @@ console.log({choices,quotes,ratings,accepted})
 Observed on Node on 22 December 2026 — 162 destination and swap cases, 18 placement comparisons and 128 rating decisions. The respective passing counts were 1, 2 and 1. These are truth tables over small domains. They do not measure race handling or grader accuracy.
 
 ## Verification status
+
+The [A1 local baseline](local-verification.md#a1-local-baseline) characterizes the existing prototype only. It adds no proof for the approved restriction or consent changes.
 
 | Layer | Status | Remaining evidence |
 | --- | --- | --- |

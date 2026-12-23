@@ -117,6 +117,7 @@ export const decision = z
 export type Decision = z.output<typeof decision>;
 export type DecisionContext = {
   input: Record<string, unknown>;
+  remainingMs?: () => number;
   usage: (u: Usage) => void;
 };
 export class InvalidDecision extends Error {}
