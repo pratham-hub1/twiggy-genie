@@ -24,6 +24,26 @@ const missing = z.enum([
   "timing",
   "alternatives",
 ]);
+// JSON Schema cannot express trim(). Check the advertised length before
+// normalization and require a non-space character in both representations.
+const searchLabel = z
+  .string()
+  .min(1)
+  .max(label.maxLength!)
+  .regex(/^\s*[^\s\x00][^\x00]*$/)
+  .pipe(label)
+  .optional();
+
+// Lightning can refine discovery. The dispatcher owns identity, location,
+// applied constraints and the price ceiling. Keep the generic union compatible.
+export const modelSearch = search
+  .pick({
+    min_rating: true,
+    min_spice_level: true,
+    max_spice_level: true,
+    limit: true,
+  })
+  .extend({ query: searchLabel, cuisine: searchLabel });
 const observation = z.strictObject({
   turn: label,
   quote: z
@@ -120,7 +140,137 @@ export type DecisionContext = {
   remainingMs?: () => number;
   usage: (u: Usage) => void;
 };
-export class InvalidDecision extends Error {}
+// Only these constants can reach a correction. Never forward Zod issues,
+// provider exception messages, unknown property names or rejected values.
+const corrections = {
+  decision: [
+    "invalid_decision",
+    "decision",
+    "Return one supported decision with its required fields or stop.",
+  ],
+  action: [
+    "extra_action",
+    "action",
+    "Omit action when using a named function. Select one function only.",
+  ],
+  args: [
+    "invalid_container",
+    "args",
+    "Use a native object for args, without JSON string encoding.",
+  ],
+  observations: [
+    "invalid_container",
+    "rule_observations",
+    "Use a native array for rule_observations with exact current-turn evidence.",
+  ],
+  nested: [
+    "misplaced_missing",
+    "args.missing",
+    "Put one missing category beside args. Remove args.missing.",
+  ],
+  missing: [
+    "invalid_missing",
+    "missing",
+    "Choose one category from dish, restaurant, price, timing or alternatives.",
+  ],
+  owned: [
+    "server_owned",
+    "args",
+    "Omit profile, city, price and restriction fields. The server applies trusted limits.",
+  ],
+  unsupported: [
+    "unsupported_field",
+    "args",
+    "Use only supported search filters. Omit unknown fields.",
+  ],
+  query: [
+    "invalid_filter",
+    "args.query",
+    "Use a nonempty dish or venue name or omit query.",
+  ],
+  cuisine: [
+    "invalid_filter",
+    "args.cuisine",
+    "Use a nonempty cuisine name or omit cuisine.",
+  ],
+  min_rating: [
+    "invalid_filter",
+    "args.min_rating",
+    "Use a numeric rating from 0 to 5 or omit it.",
+  ],
+  min_spice_level: [
+    "invalid_filter",
+    "args.min_spice_level",
+    "Use an integer from 0 to 5 or omit it.",
+  ],
+  max_spice_level: [
+    "invalid_filter",
+    "args.max_spice_level",
+    "Use an integer from 0 to 5 or omit it.",
+  ],
+  limit: [
+    "invalid_filter",
+    "args.limit",
+    "Use an integer from 1 to 20 or omit limit.",
+  ],
+} as const;
+export class InvalidDecision extends Error {
+  readonly diagnostic;
+  constructor(key: keyof typeof corrections = "decision") {
+    super("Invalid decision");
+    const [category, path, hint] = corrections[key];
+    this.diagnostic = { category, path, hint };
+  }
+}
+
+const ownedFilters = new Set([
+  "diet",
+  "exclude_allergens",
+  "city",
+  "max_price",
+  "constraints",
+  "profile",
+  "owner",
+  "budget",
+  "delivery",
+  "allergens",
+  "user_id",
+  "identity",
+]);
+const filterKeys = modelSearch.keyof().options;
+
+// Classify only issues from the selected schema. A valid generic filter
+// must not be blamed for a failure in a sibling field.
+export function invalidArguments(error: z.ZodError): InvalidDecision {
+  for (const issue of error.issues) {
+    const [root, field] = issue.path;
+    if (root !== "args") continue;
+    if (issue.code === "unrecognized_keys" && issue.path.length === 1) {
+      if (issue.keys.includes("missing")) return new InvalidDecision("nested");
+      if (issue.keys.some((key) => ownedFilters.has(key)))
+        return new InvalidDecision("owned");
+      return new InvalidDecision("unsupported");
+    }
+    if (field === undefined) return new InvalidDecision("args");
+    if (typeof field === "string" && ownedFilters.has(field))
+      return new InvalidDecision("owned");
+    const known = filterKeys.find((key) => key === field);
+    if (known) return new InvalidDecision(known);
+  }
+  for (const issue of error.issues) {
+    if (issue.path.length !== 1) continue;
+    if (issue.path[0] === "missing") return new InvalidDecision("missing");
+    if (issue.path[0] === "rule_observations" && issue.code === "invalid_type")
+      return new InvalidDecision("observations");
+  }
+  return new InvalidDecision();
+}
+
+export function parseDecision(input: unknown): Decision {
+  const parsed = decision.safeParse(input);
+  if (!parsed.success) throw invalidArguments(parsed.error);
+  return parsed.data;
+}
 export class Limit extends Error {}
 export class TurnBudget {
   attempts = 0;

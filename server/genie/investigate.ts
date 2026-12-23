@@ -14,7 +14,7 @@ import {
   type Offer,
 } from "./evidence.js";
 import {
-  decision,
+  parseDecision,
   InvalidDecision,
   Limit,
   TurnBudget,
@@ -360,9 +360,7 @@ export async function investigate(input: Investigation): Promise<Resolution> {
               signal,
             ),
           );
-          const parsed = decision.safeParse(next);
-          if (!parsed.success) throw new InvalidDecision();
-          d = parsed.data;
+          d = parseDecision(next);
         } finally {
           usage = combine(usage, used);
         }

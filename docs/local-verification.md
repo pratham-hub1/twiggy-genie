@@ -1,5 +1,40 @@
 # Local verification
 
+## C1 search validation
+
+**C1.5 · Final checks.** All listed commands exited 0. Prettier on the five TypeScript files and `git diff --check` passed. No skips outside named filters. The separate A2 replay started before the final label adjustment. Both complete suites below reran those cases afterwards.
+
+| Command | Result |
+| --- | --- |
+| `npm.cmd run typecheck` | Pass |
+| `npm.cmd test -- tests/nim.test.ts -t C1` | 56 passed, 34 filtered |
+| `npm.cmd test -- tests/nim.test.ts tests/genie.test.ts tests/investigate.test.ts` | 182/182 |
+| `npm.cmd test -- tests/nim.test.ts tests/investigate.test.ts -t A2` | 20 passed, 120 filtered |
+| `npm.cmd run build` | Pass |
+| `npm.cmd test` | 501/501 in 17 files, 18:26:31 IST, 220.63 s |
+
+**23 December 2026 · local inputs.** B4 checkpoint `ce0b81eff219bf6b8b5b53c4201a78c2e89120f6` on `codex/genie-investigation` includes 13 reviewed files. The four [B4 fingerprints](#b4-command-coverage) matched and the index and worktree were clean afterwards. Same Windows, Node 24.16.0, npm 12.2.0, PostgreSQL 16.11 loopback disposable `_test`, seed and lock as [A1](#a1-local-baseline). GENIE_PROVIDER=offline with local stubs and scripted responses in provider tests. No credentials or customer input were recorded. No public catalogue or MCP edits.
+
+| Local change | Git blob |
+| --- | --- |
+| [decisions.ts](../server/genie/decisions.ts) | `c41a93dd018b2d3b65c9693a60638b60e61f2530` |
+| [nim.ts](../server/genie/nim.ts) | `3b870fa1c9503bb075dd5e5bc05af79f7003a253` |
+| [provider.ts](../server/genie/provider.ts) | `5623ff4f6324f50df8062bf1217121bf3ab82cf5` |
+| [investigate.ts](../server/genie/investigate.ts) | `3a3453be6d69aa7f64c4a9a4bc5d697d343e4f52` |
+| [nim.test.ts](../tests/nim.test.ts) | `0223e7a26f5f03150373ce220870a7a277497fe0` |
+
+**C1.1–2 · Before changes.** Captured outgoing request bodies with stubbed fetch. The named Lightning search function exposed nine catalogue properties. City, max_price and constraints all survived local parsing. Generic twiggy_decision carried five branches including nested constraints. Rejections for args.missing and misplaced profile fields lost the distinction when provider parsing threw a fresh error. The focused command `npm.cmd test -- tests/nim.test.ts -t C1` failed four contract checks, then 36 checks with the dual-adapter diagnostic matrix. These were assertion failures, exit 1, with 34 unrelated tests filtered.
+
+**C1.3 · Focused cycles.** The first schema and diagnostic implementation passed 36/36. Additional controls exposed a misleading server-owned hint for a *valid* generic Jain constraint alongside an invalid missing category (1 failed, 51 passed). Classifying the selected validator's actual issues fixed this, 52/52. Four scripted repair paths brought the set to 56/56. An explicit scope-instructions assertion then failed with 55 passes. Both prompts now explain effect, units, option count, argument structure and failed reads. Every successful focused run exited 0 and each failed run exited 1.
+
+**Wire check.** Local `.superpowers/sdd/2026-12-23-genie-restrictions/schema-C1.ps1` compared the generated Lightning search schema using installed Ajv 8.20.0 against parseNimCall via `node --import tsx --input-type=module`. The initial 345 cases disagreed on two whitespace-only strings. Expanding to 390 also exposed newline and overlength padded label differences. Both probes exited 1. Enforcing raw length and nonblank content before shared normalization yielded 390/390 matches (26 accepted, 364 rejected, exit 0). This finite matrix covers search fields with empty observations. Shared cross-field rules still require local validation.
+
+**Diagnostic safety.** Local `redaction-C1.ps1` used the same Node invocation with 50 synthetic markers × eight malformed placements × two adapters. All 800 rejected inputs produced only a category, allowlisted path and static hint in the diagnostic, with no marker in the serialized error or message (exit 0). Tests separately check prototype-like keys, unexpected native action, payload under the wrong function, duplicate proposal references, conflicting call IDs and multiple calls. Malformed stream framing stays separate from argument rejection.
+
+**C1.4 · Recovery boundary.** On both adapters, nested missing followed by a valid refinement dispatched one search with strict ₹300 basket limit, ₹299.99 price ceiling, veg, peanut exclusion, cuisine, rating and spice intact. A second malformed call ended after one correction and zero reads. No rejected key or menu instruction appeared in the next serialized request. Generic nested Jain still triggers the existing clarification control. The signed-in A2 controls separately exercise actual authenticated loopback MCP.
+
+**Open.** C1 creates safe actionable hints. Investigation still sends generic feedback. C3 owns targeted feedback on the actual next request and preservation of concerns across failures. C2 owns partial citations. Scripted success cannot establish live recovery, provider-side schema enforcement or the cause of the historic live failures. No inference charge, private evaluation or deployment.
+
 ## B4 command coverage
 
 **Final verification.** Typecheck and production build passed with `npm.cmd run typecheck` and `npm.cmd run build`. Prettier on the four changed TypeScript files and `git diff --check` passed. Each command below exited 0. No skips outside named filters.

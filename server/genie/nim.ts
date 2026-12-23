@@ -1,5 +1,12 @@
 import { z } from "zod";
-import { decision, InvalidDecision, Limit } from "./decisions.js";
+import {
+  decision,
+  InvalidDecision,
+  Limit,
+  modelSearch,
+  invalidArguments,
+  parseDecision,
+} from "./decisions.js";
 
 export const lightning = "nvidia/nemotron-3.5-lightning-30b-a3b";
 export const nimEndpoint =
@@ -9,7 +16,7 @@ export const nimEndpoint =
 // exactly the same discriminated union and validates every argument.
 const descriptions = {
   search:
-    "Find eligible dishes. Set args.query to the requested dish or venue when known. Omit unused filters. missing is one category.",
+    "Read eligible restaurants and partial dish samples. Put missing beside args. Use args.query for a dish or venue. Omit unused filters. The server applies profile and basket limits.",
   menu: "Inspect a full menu using an observed restaurant reference.",
   propose:
     "Propose real candidate refs and their quantities. Include all scope.rules refs in each rules array. Only swaps use line.",
@@ -17,14 +24,20 @@ const descriptions = {
     "Ask for one user preference or permission that browsing cannot resolve.",
   stop: "Stop when the request is unsupported or evidence is insufficient or proves absence.",
 };
-export const nimTools = decision.options.map((option) => {
+const functions = decision.options.map((option) => {
   const { action, ...fields } = option.shape;
+  const schema = z.strictObject(
+    action.value === "search" ? { ...fields, args: modelSearch } : fields,
+  );
+  return { action: action.value, name: "twiggy_" + action.value, schema };
+});
+export const nimTools = functions.map(({ action, name, schema }) => {
   return {
     type: "function",
     function: {
-      name: "twiggy_" + action.value,
-      description: descriptions[action.value],
-      parameters: z.toJSONSchema(z.strictObject(fields), {
+      name,
+      description: descriptions[action],
+      parameters: z.toJSONSchema(schema, {
         io: "input",
         target: "draft-7",
       }),
@@ -32,15 +45,13 @@ export const nimTools = decision.options.map((option) => {
   };
 });
 export function parseNimCall(name: string, args: unknown) {
-  if (
-    !nimTools.some((t) => t.function.name === name) ||
-    !args ||
-    typeof args !== "object" ||
-    Array.isArray(args) ||
-    Object.hasOwn(args, "action")
-  )
-    throw new InvalidDecision();
-  return decision.parse({ action: name.slice("twiggy_".length), ...args });
+  const selected = functions.find((f) => f.name === name);
+  if (!selected) throw new InvalidDecision();
+  if (args && typeof args === "object" && Object.hasOwn(args, "action"))
+    throw new InvalidDecision("action");
+  const parsed = selected.schema.safeParse(args);
+  if (!parsed.success) throw invalidArguments(parsed.error);
+  return parseDecision({ ...parsed.data, action: selected.action });
 }
 
 // Local single-process policy, not a quota guaranteed by NVIDIA.
