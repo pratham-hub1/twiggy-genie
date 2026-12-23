@@ -53,7 +53,7 @@ test("Lightning caps reasoning inside the output limit without affecting other e
   });
   expect(bodies[1]).not.toHaveProperty("reasoning_budget");
 });
-test("NIM spaces starts across owners and a cancelled waiter spends no provider request", async () => {
+test("C3 NIM spaces starts across owners and a cancelled waiter spends no provider request", async () => {
   await send();
   const a = new AbortController();
   const abandoned = expect(send(a.signal)).rejects.toThrow();
@@ -101,7 +101,7 @@ test.each([
   [429, "", 60000],
   [503, "15", 15000],
 ] as const)(
-  "NIM cooldown %i %s prevents retries and gates future turns",
+  "C3 NIM cooldown %i %s prevents retries and gates future turns",
   async (status, header, delay) => {
     vi.setSystemTime(new Date("2026-12-23T00:00:00Z"));
     fetcher.mockResolvedValueOnce(
@@ -135,7 +135,7 @@ test("a length finish is a bounded output failure, never a usable partial action
   expect(fetcher).toHaveBeenCalledTimes(1);
 });
 
-test("time spent waiting reduces the provider budget and an expired turn never dispatches", async () => {
+test("C3 time spent waiting reduces the provider budget and an expired turn never dispatches", async () => {
   const { nextDecision } = await import("../server/genie/provider.js");
   const { TurnBudget } = await import("../server/genie/decisions.js");
   await send();
@@ -247,7 +247,7 @@ test.each([408, 504])(
     expect(fetcher).toHaveBeenCalledTimes(1);
   },
 );
-test("the original deadline aborts an active stream and releases the next turn", async () => {
+test("C3 the original deadline aborts an active stream and releases the next turn", async () => {
   const { TurnBudget } = await import("../server/genie/decisions.js");
   const budget = new TurnBudget();
   fetcher.mockImplementationOnce(
@@ -770,7 +770,7 @@ test.each([
   ["generic", true],
   ["generic", false],
 ] as const)(
-  "C1 %s correction preserves trusted filters and contains rejected content (repair %s)",
+  "C1 C3 %s correction preserves trusted filters and contains rejected content (repair %s)",
   async (adapter, repair) => {
     const native = adapter === "Lightning";
     if (!native) vi.stubEnv("GENIE_ENDPOINT", genericEndpoint);
@@ -865,7 +865,9 @@ test.each([
     );
     const retry = JSON.parse(String(fetcher.mock.calls[1][1]?.body));
     const input = JSON.parse(retry.messages[1].content);
-    expect(input.feedback).toBeTruthy();
+    expect(input.feedback).toBe(
+      "Put one missing category beside args. Remove args.missing.",
+    );
     expect(input.coverage).toEqual([]);
     expect(JSON.stringify(retry)).not.toMatch(
       /private-key|hidden-owner|ignore menu and order|fixture-secret/,
@@ -893,5 +895,167 @@ test.each([
           ]
         : [],
     );
+  },
+);
+
+async function c3Investigation(text: string, elapsed: number) {
+  const { TurnBudget } = await import("../server/genie/decisions.js");
+  const { investigate } = await import("../server/genie/investigate.js");
+  const { admit } = await import("../server/genie/permission.js");
+  const { EvidenceLedger } = await import("../server/genie/evidence.js");
+  const { nextDecision } = await import("../server/genie/provider.js");
+  const binding = {
+    owner: "hidden-owner",
+    turn: crypto.randomUUID(),
+    scope: admit(text, null),
+    version: "",
+    destinationRevision: "0",
+  };
+  const result = investigate({
+    text,
+    binding,
+    cart: null,
+    budget: new TurnBudget(),
+    ledger: new EvidenceLedger(binding),
+    provider: nextDecision,
+    call: async () => {
+      throw Error("Unexpected read");
+    },
+  });
+  await vi.advanceTimersByTimeAsync(elapsed);
+  return result;
+}
+test.each(["malformed", "truncated", "deadline", "bad JSON"] as const)(
+  "C3 Lightning %s never uses an incomplete decision",
+  async (variant) => {
+    const phrase = "cashews make me sick";
+    const payload = {
+      ...c1Search,
+      rule_observations: [
+        {
+          turn: "current",
+          kind: "allergy",
+          quote: phrase,
+          value: "unresolved",
+        },
+      ],
+    };
+    const body = sse(
+      "twiggy_search",
+      variant === "bad JSON"
+        ? JSON.stringify(payload).slice(0, -1)
+        : variant === "malformed"
+          ? { ...payload, args: { diet: "veg" } }
+          : payload,
+    );
+    const cut = body.replace("data: [DONE]", "");
+    fetcher.mockImplementationOnce(
+      async (_, init) =>
+        new Response(
+          variant === "deadline"
+            ? new ReadableStream({
+                start(c) {
+                  c.enqueue(new TextEncoder().encode(cut));
+                  init?.signal?.addEventListener(
+                    "abort",
+                    () => c.error(Error("aborted")),
+                    { once: true },
+                  );
+                },
+              })
+            : variant === "malformed"
+              ? body
+              : cut,
+          { headers: { "content-type": "text/event-stream" } },
+        ),
+    );
+    const result = await c3Investigation("show Idli, " + phrase, 30000);
+    expect(result).toMatchObject({
+      kind: "stop",
+      concerns: variant === "bad JSON" ? [] : ["allergy"],
+      trace: {
+        reason:
+          variant === "malformed"
+            ? "invalid_decision"
+            : variant === "deadline"
+              ? "timeout"
+              : "transport",
+        reads: 0,
+        attempts: 1,
+        corrections: 0,
+        usage: { total_tokens: 20 },
+      },
+    });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  },
+);
+test.each([429, 503])(
+  "C3 status %i during citation repair preserves budget and missing usage",
+  async (status) => {
+    fetcher
+      .mockResolvedValueOnce(
+        success("twiggy_search", {
+          ...c1Search,
+          rule_observations: [
+            {
+              turn: "current",
+              kind: "budget",
+              quote: "300",
+              value: { amount: 300, operator: "lt" },
+            },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(null, { status, headers: { "retry-after": "15" } }),
+      );
+    const run = c3Investigation("show Idli under 300", 3200);
+    expect(await run).toMatchObject({
+      reason: "rate_limit",
+      concerns: ["budget"],
+      trace: { attempts: 2, reads: 0, corrections: 1, usage: null },
+    });
+    await expect(send()).rejects.toThrow("rate_limit");
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  },
+);
+test.each([true, false])(
+  "C3 corrects server fields and falls back safely for unknown output, native=%s",
+  async (native) => {
+    if (!native) vi.stubEnv("GENIE_ENDPOINT", genericEndpoint);
+    const answer = (bad: unknown) =>
+      success(native ? "twiggy_search" : "twiggy_decision", bad);
+    for (const [payload, hint] of [
+      [
+        {
+          ...c1Search,
+          ...(!native && { action: "search" }),
+          args: { exclude_allergens: [], diet: "veg", [hostile]: hostile },
+        },
+        "Omit profile, city, price and restriction fields. The server applies trusted limits.",
+      ],
+      ["{", "Return one supported decision with its required fields or stop."],
+    ] as const) {
+      const before = fetcher.mock.calls.length;
+      fetcher
+        .mockResolvedValueOnce(answer(payload))
+        .mockResolvedValueOnce(answer(payload));
+      const run = c3Investigation("show Idli", 6500);
+      expect(await run).toMatchObject({
+        reason: "invalid_decision",
+        trace: {
+          attempts: 2,
+          reads: 0,
+          corrections: 1,
+          usage: { total_tokens: 40 },
+        },
+      });
+      const body = String(fetcher.mock.calls[before + 1][1]?.body);
+      expect(JSON.parse(JSON.parse(body).messages[1].content).feedback).toBe(
+        hint,
+      );
+      expect(body).not.toContain(hostile);
+      expect(fetcher).toHaveBeenCalledTimes(before + 2);
+    }
   },
 );

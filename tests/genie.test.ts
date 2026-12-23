@@ -388,6 +388,63 @@ test("successful model stream proposes only, excludes private address and needs 
   }
 });
 
+test.each(["malformed", "truncated", "retry"] as const)(
+  "C3 signed-in %s response keeps a supported allergy through cart and checkout",
+  async (variant) => {
+    const { turn, counts } = await setup();
+    const phrase = "cashews make me sick";
+    const fake = await scripted((_, i) =>
+      variant === "retry" && !i
+        ? stream("{")
+        : stream(
+            {
+              action: "search",
+              args: { query: "Kadai Paneer", missing: "dish" },
+              rule_observations: [
+                {
+                  turn: "current",
+                  kind: "allergy",
+                  quote: phrase,
+                  value: "unresolved",
+                },
+              ],
+            },
+            variant !== "truncated",
+          ),
+    );
+    try {
+      const result = await turn("show Kadai Paneer under 300, " + phrase);
+      expect(result).toMatchObject({
+        outcome: "clarify",
+        investigation: {
+          reason: variant === "truncated" ? "transport" : "invalid_decision",
+          reads: 0,
+          attempts: variant === "retry" ? 2 : 1,
+          corrections: Number(variant === "retry"),
+        },
+      });
+      expect(result.text).toMatch(/ingredients/);
+      expect(result.raw).not.toContain(phrase);
+      for (const text of [
+        "add D0606",
+        "checkout",
+        "without unicorn",
+        "i meant dairy",
+        "add D0606",
+      ]) {
+        const next = await turn(text);
+        expect(next.cart).toBeNull();
+        expect(next.outcome).toBe("clarify");
+        expect(next.trace).toEqual(["view_cart", "view_cart"]);
+      }
+      expect(fake.requests).toHaveLength(variant === "retry" ? 2 : 1);
+      expect(await counts()).toEqual({ orders: 0, approvals: 0 });
+    } finally {
+      fake.close();
+    }
+  },
+);
+
 test("an incomplete or contradictory proposal never edits the cart", async () => {
   const { turn, counts } = await setup();
   for (const incomplete of [true, false]) {

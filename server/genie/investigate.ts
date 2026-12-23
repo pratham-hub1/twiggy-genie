@@ -16,6 +16,7 @@ import {
 } from "./evidence.js";
 import {
   parseDecision,
+  reportedWarnings,
   InvalidDecision,
   Limit,
   TurnBudget,
@@ -66,7 +67,7 @@ type Answer =
       originalSpice?: number;
       complete: boolean;
     };
-export type Resolution = Answer & { trace: Trace };
+export type Resolution = Answer & { trace: Trace; concerns: string[] };
 type Menu = NonNullable<Parameters<typeof projectOffer>[5]>;
 type Restaurant = Menu["restaurant"];
 type Dish = Menu["dishes"][number];
@@ -104,22 +105,15 @@ function combine(total: Usage | undefined, usage: Usage | undefined): Usage {
 type KnownRule = NonNullable<ReturnType<typeof verifiedRules>>[number] & {
   ref: string;
 };
-function checkReports(d: Decision, text: string, rules: KnownRule[]) {
+function checkReports(
+  reports: Decision["rule_observations"],
+  text: string,
+  rules: KnownRule[],
+  concerns: Set<string>,
+) {
   let repair: string | undefined;
   const cited = new Set<string>();
-  // A disputed price must not hide an independent allergy in the same turn.
-  // Source presence sets question priority only. Verification still requires
-  // an exact recognized rule below.
-  const priority = (o: Decision["rule_observations"][number]) =>
-    Number(
-      "kind" in o &&
-        o.kind === "allergy" &&
-        o.turn === "current" &&
-        text.includes(o.quote),
-    );
-  for (const o of [...d.rule_observations].sort(
-    (a, b) => priority(b) - priority(a),
-  )) {
+  for (const o of reports) {
     if ("ref" in o) {
       cited.add(o.ref);
       continue;
@@ -129,8 +123,10 @@ function checkReports(d: Decision, text: string, rules: KnownRule[]) {
       o.value === "unresolved" ||
       o.kind === "unknown" ||
       o.kind === "negation"
-    )
-      return { conflict: o.kind };
+    ) {
+      concerns.add(o.kind);
+      continue;
+    }
     const field = o.kind === "allergy" ? "exclude_allergens" : o.kind;
     const matches = rules.filter(
       (r) => r.kind === field && isDeepStrictEqual(r.value, o.value),
@@ -153,8 +149,14 @@ function checkReports(d: Decision, text: string, rules: KnownRule[]) {
       repair = rule.ref;
       continue;
     }
-    return { conflict: o.kind };
+    concerns.add(o.kind);
   }
+  if (concerns.size)
+    return {
+      conflict: concerns.has("allergy")
+        ? "allergy"
+        : concerns.values().next().value,
+    };
   if ([...cited].some((ref) => !rules.some((r) => r.ref === ref)))
     throw new InvalidDecision();
   return { repair, cited };
@@ -196,9 +198,16 @@ export async function investigate(input: Investigation): Promise<Resolution> {
     tools: string[] = [];
   let usage: Usage | undefined;
   let targetRead: number | undefined;
+  const concerns = new Set<string>();
+  let pending: string | undefined;
   function finish(answer: Answer): Resolution {
+    if (pending) concerns.add("budget");
+    if (answer.kind === "clarify" && answer.unresolved)
+      concerns.add(answer.field);
+    if (concerns.size) ledger.invalidateCandidates();
     return {
       ...answer,
+      concerns: [...concerns],
       trace: {
         attempts: budget.attempts,
         reads: budget.reads,
@@ -279,13 +288,13 @@ export async function investigate(input: Investigation): Promise<Resolution> {
     const facts = verifiedRules(scope, text);
     if (!facts) return clarify("restriction", true);
     const review = resolveReview(scope, [], limits);
+    for (const field of review.concerns) concerns.add(field);
     if (review.concerns.length)
       return clarify(
         review.concerns.includes("allergy") ? "allergy" : review.concerns[0],
         true,
       );
     const rules = facts.map((f) => ({ ...f, ref: randomUUID() }));
-    let pending: string | undefined;
     const cap = limits.budget;
     const max = cap
       ? unitCeiling(paise(cap.amount), 0, units, cap.operator === "lt") / 100
@@ -399,11 +408,14 @@ export async function investigate(input: Investigation): Promise<Resolution> {
       try {
         budget.attempt();
         let used: Usage | undefined, d: Decision;
+        const reviewBuffer = { args: "" };
+        let next: unknown;
         try {
-          const next = await budget.bounded((signal) =>
+          next = await budget.bounded((signal) =>
             input.provider(
               {
                 input: context(),
+                reviewBuffer,
                 remainingMs: () => budget.remaining,
                 usage: (u) => {
                   used = u;
@@ -413,6 +425,19 @@ export async function investigate(input: Investigation): Promise<Resolution> {
             ),
           );
           d = parseDecision(next);
+        } catch (error) {
+          // Only a complete JSON object can raise a warning. A broken stream
+          // or rejected tool never supplies a fact, a read or a permission.
+          if (reviewBuffer.args) {
+            try {
+              next = JSON.parse(reviewBuffer.args);
+            } catch {
+              next = undefined;
+            }
+          }
+          const reports = reportedWarnings(next, text);
+          checkReports(reports, text, rules, concerns);
+          throw error;
         } finally {
           usage = combine(usage, used);
         }
@@ -424,7 +449,12 @@ export async function investigate(input: Investigation): Promise<Resolution> {
           binding.scope !== scope
         )
           return clarify("restriction", true);
-        const { conflict, repair, cited } = checkReports(d, text, rules);
+        const { conflict, repair, cited } = checkReports(
+          d.rule_observations,
+          text,
+          rules,
+          concerns,
+        );
         if (conflict) return clarify(conflict, true);
         if (pending && !cited?.has(pending)) return clarify("budget", true);
         pending = undefined;
@@ -627,9 +657,9 @@ export async function investigate(input: Investigation): Promise<Resolution> {
         });
       } catch (error) {
         if (!(error instanceof InvalidDecision)) throw error;
+        if (concerns.size) return stop("invalid_decision");
         budget.correct();
-        feedback =
-          "Invalid action or unsupported evidence. Correct the reference, rules, quantity or mode, or stop.";
+        feedback = error.diagnostic.hint;
       }
     }
   } catch (e) {

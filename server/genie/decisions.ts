@@ -68,6 +68,27 @@ const observation = z.strictObject({
     z.literal("unresolved"),
   ]),
 });
+// A failed action can still contain an independently checkable warning.
+// Never return an action, refs, or unchecked fields from this path.
+export function reportedWarnings(raw: unknown, text: string) {
+  if (
+    !raw ||
+    typeof raw !== "object" ||
+    !("rule_observations" in raw) ||
+    !Array.isArray(raw.rule_observations)
+  )
+    return [];
+  return raw.rule_observations.flatMap((entry) => {
+    const result = observation.safeParse(entry);
+    if (
+      !result.success ||
+      result.data.turn !== "current" ||
+      !text.includes(result.data.quote)
+    )
+      return [];
+    return [result.data];
+  });
+}
 const common = {
   rule_observations: z
     .array(z.union([z.strictObject({ ref: label }), observation]))
@@ -141,6 +162,8 @@ export const decision = z
 export type Decision = z.output<typeof decision>;
 export type DecisionContext = {
   input: Record<string, unknown>;
+  // Per-attempt buffer. Never serialize into the next request or trace.
+  reviewBuffer?: { args: string };
   remainingMs?: () => number;
   usage: (u: Usage) => void;
 };

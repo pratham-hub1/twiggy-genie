@@ -69,9 +69,11 @@ The proof applies to constraints the server has received. An external assistant 
 
 ## Verification matrix
 
-[C1 search validation](local-verification.md#c1-search-validation) · P3–4, F5–7, F10–11 and F14 have dual-adapter checks for emitted schemas, selected-action validation, redacted correction hints, rejected reads and preserved trusted limits after scripted repair. C3 still owns targeted retry delivery. Live quality and enforcement remain open.
+[C1 search validation](local-verification.md#c1-search-validation) · P3–4, F5–7, F10–11 and F14 have dual-adapter checks for emitted schemas, selected-action validation, redacted correction hints, rejected reads and preserved trusted limits after scripted repair. Live quality and enforcement remain open.
 
-[C2 rule references](local-verification.md#c2-rule-references) · P3, F1–F3 and F12 cover current evidence, inherited filters, missing or replayed proposal citations, parser challenges and repair without authority from partial text. The signed-in controls inspect serialized MCP arguments and the subsequent cart guard. C3 owns evidence across failed retries.
+[C2 rule references](local-verification.md#c2-rule-references) · P3, F1–F3 and F12 cover current evidence, inherited filters, missing or replayed proposal citations, parser challenges and repair without authority from partial text. The signed-in controls inspect serialized MCP arguments and the subsequent cart guard.
+
+[C3 failure recovery](local-verification.md#c3-failure-recovery) · P3–4, F5–7 and F12 cover signed-in warning retention, candidate revocation, targeted correction feedback, malformed retries, missing usage, queue cancellation and provider limits. Explicit abandonment remains separate from resolving individual fields. Real-provider usefulness remains open in H3.
 
 [B4 command coverage](local-verification.md#b4-command-coverage) · P1, F3, F12 and F15–17 have direct coverage for command intent, count ambiguity, active limits and altered evidence. The signed-in consumer still accepts an implicit quantity and a one-character removal target. L2 must enforce the review gate before cart writes.
 

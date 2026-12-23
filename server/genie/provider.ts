@@ -415,6 +415,7 @@ async function requestDecision(
     name += fn.name ?? "";
     args += fn.arguments ?? "";
     if (Buffer.byteLength(args) > 8192) throw new Limit("argument_size");
+    if (context.reviewBuffer) context.reviewBuffer.args = args;
   }
   for await (const chunk of response.body) {
     size += chunk.byteLength;

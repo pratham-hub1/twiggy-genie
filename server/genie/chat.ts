@@ -71,6 +71,7 @@ type State = {
   history: string[];
   limits: Limits;
   unresolved?: string;
+  reviewConcerns?: string[];
   missingAllergens?: string[];
   heldLimits?: Limits;
   countPrompt?: { text: string; at: number };
@@ -512,6 +513,7 @@ async function respond(
   delete state.countPrompt;
   if (/^(abandon|forget) (this |the )?request$/.test(text)) {
     delete state.unresolved;
+    delete state.reviewConcerns;
     delete state.missingAllergens;
     delete state.heldLimits;
     state.limits = {};
@@ -545,7 +547,9 @@ async function respond(
     event = { ...event, text: countPrompt.text };
   }
   if (scope.unresolved) {
-    state.unresolved = scope.unresolved;
+    state.unresolved = state.reviewConcerns?.includes("allergy")
+      ? "allergy"
+      : scope.unresolved;
     state.missingAllergens = [
       ...new Set([
         ...(state.missingAllergens ?? []),
@@ -561,7 +565,12 @@ async function respond(
   ) {
     const missing = state.missingAllergens ?? [];
     const correction = text.match(/^i meant (tree[ _-]nuts?|[a-z]+)[.!]?$/);
-    if (state.unresolved === "allergy" && missing.length === 1 && correction) {
+    if (
+      !state.reviewConcerns?.length &&
+      state.unresolved === "allergy" &&
+      missing.length === 1 &&
+      correction
+    ) {
       const tag = normalize(correction[1]);
       if (tags.some((t) => t === tag)) {
         const held = tighten(state.heldLimits ?? {}, {
@@ -687,6 +696,15 @@ async function respond(
       provider: nextDecision,
     });
     report(result.trace);
+    // Keep the failure reason for diagnostics while asking about the user
+    // restriction. A later correction to a different ingredient cannot clear it.
+    if (result.concerns.length) {
+      state.reviewConcerns = result.concerns;
+      state.unresolved = result.concerns.includes("allergy")
+        ? "allergy"
+        : result.concerns[0];
+      return { outcome: "clarify", text: question(state.unresolved) };
+    }
     if (revision !== (await destinationRevision(p.owner)))
       throw new Problem("QUOTE_CHANGED");
     if (result.kind === "stop") {
@@ -711,7 +729,6 @@ async function respond(
       };
     }
     if (result.kind === "clarify") {
-      if (result.unresolved) state.unresolved = result.field;
       return { outcome: "clarify", text: question(result.field) };
     }
     const option = result.offers[0];

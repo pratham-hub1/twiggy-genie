@@ -1,5 +1,41 @@
 # Local verification
 
+## C3 failure recovery
+
+**23 December 2026 · local inputs.** C2 checkpoint `615d708d014578817df7b3673eadc2b35062c212` on `codex/genie-investigation` includes the 18 reviewed files. All nine [C2](#c2-rule-references) fingerprints matched. The index and worktree were clean immediately after commit. Windows, Node 24.16.0, npm 12.2.0, PostgreSQL 16.11 isolated loopback `_test`, seed, dependencies and lock as [A1](#a1-local-baseline). GENIE_PROVIDER=offline with local scripted fixtures and intercepted provider fetches. No billed inference, private 24, release, batch changes or push.
+
+| Change from C2 | Git blob |
+| --- | --- |
+| [chat.ts](../server/genie/chat.ts) | `9338556e7c09d7c830b94fa54667046823e82265` |
+| [decisions.ts](../server/genie/decisions.ts) | `40c1931fa91849d826bdc791682df105e1e37ebd` |
+| [evidence.ts](../server/genie/evidence.ts) | `eafed05ee35b74885b32740b85993a26492dcfd4` |
+| [investigate.ts](../server/genie/investigate.ts) | `db1e9c5f87ffd2a7e3812dbe13c57f60ba657a3a` |
+| [provider.ts](../server/genie/provider.ts) | `a123c0a6c2591c2ab6242b7004879e788fcaea50` |
+| [genie.test.ts](../tests/genie.test.ts) | `358ef1ed55834698db9d592609f398a361e626a1` |
+| [investigate.test.ts](../tests/investigate.test.ts) | `113690f4b54ab3d6b5026de7fd9e5a89b221f7bf` |
+| [nim.test.ts](../tests/nim.test.ts) | `01a7780c41425af7b010a677cf913cbbb04063b3` |
+
+**C3.1–2 · Reproduction.** `npm.cmd test -- tests/investigate.test.ts tests/nim.test.ts -t C3` initially exited 1 with 14 failures, 11 passes and 155 filtered. A malformed search with a supported cashew report followed by omission used four attempts and two reads, stopping for no progress. Both adapters sent generic feedback on nested missing. Some failures were missing concern metadata even when C2 already stopped correctly. `npm.cmd test -- tests/genie.test.ts -t C3` initially failed 3/3, 43 filtered, exit 1. It later passed 3/3 with 43 filtered, exit 0.
+
+**C3.3 · Focused cycles.** The first recovery change passed 24 with one failure and 155 filtered, exit 1. The fixture assumed the candidate was visible before querying the original target that still included the unfamiliar words. After checking the target then searching for the dish, `npm.cmd test -- tests/investigate.test.ts tests/genie.test.ts -t C3` exposed a still-resolvable ₹272 candidate after clarification, one failure, 15 passes and 120 filtered, exit 1. Invalidating ledger facts while keeping read history fixed it. The expanded two-file C3 filter passed 33 with 155 filtered, then 48 with 141 filtered, exit 0. Adding the final generic signed-in case initially failed typecheck with TS2698 on a possible string step (exit 2). An explicit fixture guard resolved it.
+
+**Consumer and recovery checks.** Supported current allergy reports in otherwise invalid decisions now stop before a retry, even with an invalid sibling. Omitted, malformed and interrupted follow-ups cannot release a pending budget citation. A malformed correction supplied both a budget concern and an allergy. Chat asks about the allergy first, retaining the diagnostic stop reason and blocking addition and checkout. A separate ingredient correction cannot erase this warning. Only independently valid current observations from complete JSON can raise warnings on a broken stream. Invalid JSON, a prior source, invented text or an already verified fact cannot create a new concern through that path. A broken response never grants permission.
+
+**Phase C · P3 and P4.** The local `.superpowers/sdd/2026-12-23-genie-restrictions/schema-C3.ps1` probe used `node --import tsx --input-type=module` with intercepted fetch, exit 0. Compared all five Lightning functions to the five branches of the generic function. Required inputs match after accounting for action selection. Generic search adds city, max_price and constraints to the six native filters. Empty-context requests measured 16,585 and 9,489 bytes respectively. Neither serialized the private review buffer. Both signed-in nested-missing repairs used the specific hint and dispatched one authenticated MCP search with the same strict ₹300 operator and ₹299.99 ceiling. The profile-field failure had its own fixed hint. Invalid JSON with complete framing received the static fallback. The second rejection ended recovery. Repeated searches, fourth reads, active and queued deadlines, 429 and 503 Retry-After enforced the existing four attempts, three reads, one correction and 30-second ceiling. Missing usage stayed unknown, including on a throttled repair. Scripted token counts reconcile per attempt.
+
+**C3.5 · Checks.** Each command below exited 0. The three-file run preceded the extra generic signed-in fixture. The complete suite includes that fixture. Only named filters skipped cases.
+
+| Command | Result |
+| --- | --- |
+| `npm.cmd run typecheck` | Pass |
+| `npm.cmd test -- tests/nim.test.ts tests/genie.test.ts tests/investigate.test.ts` | 235/235 |
+| `npm.cmd test -- tests/investigate.test.ts tests/nim.test.ts tests/genie.test.ts -t C3` | 52 passed, 184 filtered on the final revision |
+| `npm.cmd run build` | Pass |
+| `npm.cmd test` | 555/555 in 17 files, 19:04:55 IST, 198.53 s |
+| Prettier check on eight TypeScript files and `git diff --check` | Pass |
+
+**Review and limits.** Inspected the bounded buffer, independent observation checks, stop and clarification exits, ledger invalidation, chat guard, both schemas and retry bodies. The source check can raise a question without establishing medical or menu facts. A report absent from both interpreters or lost inside undecodable JSON can still go undetected. Chat currently holds unresolved review concerns until explicit abandonment. L1–L3 own the finer request lifecycle, correction and execution guards including B4’s two open dispatcher failures. Live improvement remains unmeasured until H3.
+
 ## C2 rule references
 
 **23 December 2026 · local inputs.** C1 checkpoint `2270a6b077b9852b08d8476f43d846387249c26b` on `codex/genie-investigation` includes 14 reviewed files. All five [C1](#c1-search-validation) fingerprints matched and the working tree was clean immediately after commit. Windows, Node 24.16.0, npm 12.2.0, PostgreSQL 16.11 disposable loopback `_test`, seed and lock as [A1](#a1-local-baseline). GENIE_PROVIDER=offline with local provider fixtures and authenticated loopback MCP. Local changes relative to C1 follow.

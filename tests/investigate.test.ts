@@ -218,6 +218,31 @@ test("target verification stays within the remaining attempts after a correction
   }
 });
 
+test("C3 malformed repair carries a new allergy and the pending budget together", async () => {
+  const input = setup(missed);
+  const { reads, writes } = noMatches(input);
+  const fake = await scripted((_, i) =>
+    i ? stream(malformedConcern) : stream({ ...search, ...observed("300") }),
+  );
+  try {
+    const result = await investigate(input);
+    expect(result).toMatchObject({
+      kind: "stop",
+      reason: "invalid_decision",
+      trace: {
+        attempts: 2,
+        reads: 0,
+        corrections: 1,
+        usage: { total_tokens: 40 },
+      },
+    });
+    expect(result.concerns.sort()).toEqual(["allergy", "budget"]);
+    expect([...reads, ...writes]).toEqual([]);
+  } finally {
+    fake.close();
+  }
+});
+
 test("P3 exact dish, venue, cuisine and spice are independent across the full catalogue", async () => {
   const { source } = await import("../server/catalogue/seed.js");
   const { relevance, targetFor } = await import("../server/genie/relevance.js");
@@ -740,7 +765,7 @@ test.each([
     0,
   ],
 ] as const)(
-  "%s stops with no effects",
+  "C3 %s stops with no effects",
   async (_, provide, reason, attempts, count) => {
     const fake = await scripted((_, i) => provide(i));
     const input = setup();
@@ -750,7 +775,11 @@ test.each([
       expect(result).toMatchObject({
         kind: "stop",
         reason,
-        trace: { attempts, reads: count },
+        trace: {
+          attempts,
+          reads: count,
+          corrections: Number(reason === "invalid_decision"),
+        },
       });
       expect(writes).toEqual([]);
       expect(reads).toHaveLength(count);
@@ -760,7 +789,7 @@ test.each([
     }
   },
 );
-test("a correction is charged, omitted usage remains unknown, deadline equality blocks later work", async () => {
+test("C3 a correction is charged, omitted usage remains unknown, deadline equality blocks later work", async () => {
   const fake = await scripted((_, i) =>
     i ? stream(stopped, true, null) : stream("{"),
   );
@@ -1092,6 +1121,15 @@ test.each([
     ceiling: 299.99,
   },
   {
+    label: "C3 generic repaired nesting",
+    generic: true,
+    text: under,
+    steps: [nestedMissing, exact],
+    reason: "recommend",
+    repairs: 1,
+    ceiling: 299.99,
+  },
+  {
     label: "inclusive",
     text: "Show me Kadai Paneer up to 300",
     steps: [observed("up to 300", "lte")],
@@ -1107,8 +1145,8 @@ test.each([
     repairs: 0,
   },
 ])(
-  "A2 C2 Lightning signed-in $label",
-  async ({ text, steps, reason, repairs, ceiling }) => {
+  "A2 C2 signed-in $label",
+  async ({ text, steps, reason, repairs, ceiling, generic }) => {
     const { agent, p } = await account();
     const realFetch = globalThis.fetch;
     const calls: { name: string; arguments: Record<string, unknown> }[] = [];
@@ -1118,7 +1156,10 @@ test.each([
       turns: { text: string }[];
     }[] = [];
     const offers = reason === "recommend";
-    vi.stubEnv("GENIE_ENDPOINT", nimEndpoint)
+    const endpoint = generic
+      ? "http://127.0.0.1:9000/v1/chat/completions"
+      : nimEndpoint;
+    vi.stubEnv("GENIE_ENDPOINT", endpoint)
       .stubEnv("GENIE_MODEL", lightning)
       .stubEnv("GENIE_PROVIDER", "openai-compatible")
       .stubEnv("GENIE_API_KEY", "fixture");
@@ -1133,8 +1174,9 @@ test.each([
         }
         return realFetch(url, init);
       }
-      if (target !== nimEndpoint) throw Error("Unexpected non-MCP destination");
+      if (target !== endpoint) throw Error("Unexpected non-MCP destination");
       const body = JSON.parse(String(init?.body));
+      expect(body.tools).toHaveLength(generic ? 1 : 5);
       const context = JSON.parse(body.messages[1].content);
       const i = requests.push(context) - 1;
       const step = steps[i];
@@ -1157,9 +1199,15 @@ test.each([
                   rules: context.scope.rules.map((r: { ref: string }) => r.ref),
                 })),
             });
-      return new Response(stream(args).replace("twiggy_decision", name), {
-        headers: { "content-type": "text/event-stream" },
-      });
+      if (typeof args === "string") throw Error("Unknown fixture step");
+      return new Response(
+        generic
+          ? stream({ ...args, action: step ? "search" : "propose" })
+          : stream(args).replace("twiggy_decision", name),
+        {
+          headers: { "content-type": "text/event-stream" },
+        },
+      );
     };
     vi.stubGlobal("fetch", intercept);
     try {
@@ -1186,6 +1234,14 @@ test.each([
         expect(request.turns.at(-1)?.text).toBe(text);
         expect(request.coverage).toHaveLength(i === steps.length ? 1 : 0);
         expect(Boolean(request.feedback)).toBe(i === 1 && repairs === 1);
+        if (i === 1 && steps[0] === nestedMissing)
+          expect(request.feedback).toBe(
+            "Put one missing category beside args. Remove args.missing.",
+          );
+        if (i === 1 && steps[0] === misplaced)
+          expect(request.feedback).toBe(
+            "Omit profile, city, price and restriction fields. The server applies trusted limits.",
+          );
       }
       expect(last).toMatchObject({
         type: "done",
@@ -1486,4 +1542,168 @@ test("C2 rejects mixed citations and stale observations", async () => {
     corrections: 1,
   });
   expect(reads).toEqual([]);
+});
+
+const cashew = {
+  turn: "current",
+  kind: "allergy",
+  quote: "cashews make me sick",
+  value: "unresolved",
+};
+const missed = under + ", " + cashew.quote;
+const malformedConcern = {
+  action: "search",
+  args: { query: "Kadai Paneer", missing: "dish" },
+  rule_observations: [cashew],
+};
+test.each([
+  "omission",
+  "invalid sibling",
+  "malformed retry",
+  "truncated",
+  "stop",
+  "repeated read",
+] as const)("C3 supported cashew survives %s", async (variant) => {
+  const input = setup(missed);
+  const { reads, writes } = noMatches(input);
+  const fake = await scripted((_, i) => {
+    if (variant === "malformed retry" && !i) return stream("{");
+    if (variant === "repeated read")
+      return stream(i ? { ...search, rule_observations: [cashew] } : search);
+    if (variant === "truncated")
+      return stream({ ...search, rule_observations: [cashew] }, false);
+    if (variant === "stop")
+      return stream({ ...stopped, rule_observations: [cashew] });
+    if (variant === "invalid sibling")
+      return stream({ ...search, rule_observations: [{ ref: 42 }, cashew] });
+    return stream(i && variant === "omission" ? search : malformedConcern);
+  });
+  try {
+    const result = await investigate(input);
+    const attempts = ["malformed retry", "repeated read"].includes(variant)
+      ? 2
+      : 1;
+    const reason =
+      variant === "truncated"
+        ? "transport"
+        : ["stop", "repeated read"].includes(variant)
+          ? "allergy"
+          : "invalid_decision";
+    expect(result).toMatchObject({
+      concerns: ["allergy"],
+      trace: {
+        attempts,
+        reason,
+        corrections: Number(variant === "malformed retry"),
+        reads: Number(variant === "repeated read"),
+        usage: { total_tokens: attempts * 20 },
+      },
+    });
+    expect(fake.requests).toHaveLength(attempts);
+    expect(reads).toHaveLength(Number(variant === "repeated read"));
+    expect(writes).toEqual([]);
+    expect(result).not.toHaveProperty("offers");
+    expect(JSON.stringify(result.trace)).not.toContain(cashew.quote);
+  } finally {
+    fake.close();
+  }
+});
+test.each(["wrong turn", "made up", "verified"] as const)(
+  "C3 rejected arguments cannot invent concerns from %s",
+  async (variant) => {
+    const input = setup(under);
+    const obs =
+      variant === "verified"
+        ? exact.rule_observations[0]
+        : variant === "wrong turn"
+          ? { ...cashew, turn: "prior0", quote: "Kadai Paneer" }
+          : cashew;
+    const fake = await scripted((_, i) =>
+      stream(i ? stopped : { ...malformedConcern, rule_observations: [obs] }),
+    );
+    try {
+      const result = await investigate(input);
+      expect(result).toMatchObject({
+        kind: "stop",
+        reason: "insufficient_evidence",
+        trace: { attempts: 2, corrections: 1, reads: 0 },
+      });
+      expect(result.concerns ?? []).toEqual([]);
+    } finally {
+      fake.close();
+    }
+  },
+);
+test.each(["omission", "malformed", "transport"] as const)(
+  "C3 incomplete budget repair survives %s",
+  async (variant) => {
+    const input = setup(under);
+    const { reads } = noMatches(input);
+    const fake = await scripted((_, i) =>
+      !i
+        ? stream({ ...search, ...observed("300") })
+        : stream(
+            variant === "malformed" ? "{" : search,
+            variant !== "transport",
+          ),
+    );
+    try {
+      const result = await investigate(input);
+      expect(result).toMatchObject({
+        concerns: ["budget"],
+        trace: {
+          attempts: 2,
+          corrections: 1,
+          reason:
+            variant === "omission"
+              ? "budget"
+              : variant === "transport"
+                ? "transport"
+                : "invalid_decision",
+        },
+      });
+      expect(reads).toEqual([]);
+    } finally {
+      fake.close();
+    }
+  },
+);
+test("C3 later evidence invalidates an already observed candidate", async () => {
+  const input = setup(missed);
+  const session = await connect(
+    (await account()).p.owner,
+    () => {},
+    input.budget,
+  );
+  input.call = session.call;
+  let count = 0;
+  let prior = "";
+  const fake = await scripted((ctx, i) => {
+    if (!i) return stream({ ...search, args: { query: ctx.scope.target } });
+    if (i === 1) return stream(search);
+    count = ctx.candidates.length;
+    prior = ctx.candidates[0].ref;
+    return stream({
+      ...pick(
+        ctx.candidates[0].ref,
+        1,
+        c2Rules(ctx).map((r) => r.ref),
+      ),
+      rule_observations: [cashew],
+    });
+  });
+  try {
+    const result = await investigate(input);
+    expect(count).toBeGreaterThan(0);
+    expect(result).toMatchObject({
+      kind: "clarify",
+      concerns: ["allergy"],
+      trace: { reads: 2, attempts: 3, corrections: 0 },
+    });
+    expect(result).not.toHaveProperty("offers");
+    expect(input.ledger.resolve(prior, input.binding)).toBeUndefined();
+  } finally {
+    fake.close();
+    await session.close();
+  }
 });

@@ -95,6 +95,10 @@ export class EvidenceLedger<T extends Fact = Fact> {
   matches(binding: Binding) {
     return isDeepStrictEqual(binding, this.binding);
   }
+  invalidateCandidates() {
+    // Keep the read history for diagnostics. No prior offer can be selected.
+    this.facts.clear();
+  }
   resolve(reference: string, binding: Binding) {
     const row = this.facts.get(reference);
     if (row && this.matches(binding)) return structuredClone(row.fact);
