@@ -69,6 +69,8 @@ The proof applies to constraints the server has received. An external assistant 
 
 ## Verification matrix
 
+[B3 timing review](local-verification.md#b3-timing-review) · P1, F3–4, F12 and F15–17 have direct duration, deadline, soft preference, correction and flexibility checks. Address, city-reference and absent basis were exercised. Comparison display, command coverage and locked revalidation remain pending.
+
 [B2 conflict review](local-verification.md#b2-conflict-review) · P1, F3–4, F12 and F15–17 have direct helper coverage for overlapping safety language, uncertain ingredients, field-local corrections, unchanged active limits and altered evidence. Live clarification, profile wiring and write gating remain open.
 
 [B1 source observations](local-verification.md#b1-source-observations) · F3–4, F12 and F15–17 have partial coverage for phrase retention, residual wording and read-only browsing with a stored cap. Conflict resolution, timing policy and consent remain open.

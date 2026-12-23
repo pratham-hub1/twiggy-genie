@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { admit } from "../server/genie/permission.js";
+import { resolveReview } from "../server/genie/restrictions.js";
 import { tighten } from "../server/cart/limits.js";
 import type { Limits } from "../server/catalogue/service.js";
 
@@ -154,4 +155,266 @@ test("browse counts separate portions from result count and preserve restriction
   ).toMatchObject({ effect: "add", units: 2, target: "kadai paneer" });
   expect(admit("order 2 Kadai Paneer", null).units).toBe(2);
   expect(admit("chicken biryani for two", null).units).toBe(2);
+});
+
+const seven = Date.parse("2026-12-23T19:00:00+05:30");
+function timing(text: string, active: Limits = {}, event = seven) {
+  const s = admit(text, null, event);
+  return resolveReview(s, s.observations, active);
+}
+test.each(["around 15 minutes", "about 15 mins", "roughly 15 min"])(
+  "B3 %s is a preference, with exact source and other constraints intact",
+  (phrase) => {
+    const text = "no peanuts under ₹200 " + phrase;
+    const r = timing(text);
+    expect(r.effective).toEqual({
+      budget: { operator: "lt", amount: 200 },
+      exclude_allergens: ["peanut"],
+    });
+    expect(r.preferences).toMatchObject([
+      {
+        field: "delivery",
+        quote: phrase,
+        start: text.indexOf(phrase),
+        end: text.length,
+        relationship: "preference",
+        value: { kind: "max_duration", minutes: 15 },
+      },
+    ]);
+    expect(r.uncovered).toBe("");
+  },
+);
+test.each([
+  "15–20 minutes",
+  "15-20 mins",
+  "15 to 20 min",
+  "between 15 and 20 minutes",
+  "15 minutes to 20 minutes",
+  "at least 15 minutes",
+  "no earlier than 15 minutes",
+  "no earlier than 8 pm",
+])("B3 retains unsupported %s for clarification", (phrase) => {
+  const r = timing(phrase + " under 250 without peanuts");
+  expect(r.concerns).toEqual(["delivery"]);
+  expect(r.uncovered).toContain(phrase);
+  expect(r.effective).toEqual({
+    budget: { operator: "lt", amount: 250 },
+    exclude_allergens: ["peanut"],
+  });
+});
+test.each([
+  "15 minutes then actually 20 minutes",
+  "15 minutes, actually 20 minutes",
+  "15 then actually 20 minutes",
+])("B3 adjacent correction %s replaces only the same turn duration", (text) => {
+  const r = timing(text);
+  expect(r.effective.delivery).toEqual({
+    kind: "max_duration",
+    operator: "lte",
+    minutes: 20,
+  });
+  expect(r.concerns).toEqual([]);
+  expect(r.uncovered).toBe("");
+});
+test.each(["within 15 minutes from now", "within 15 from now"])(
+  "B3 %s is anchored once at 19:00 IST",
+  (text) => {
+    const r = timing(text);
+    expect(r.effective).toEqual({
+      delivery: {
+        kind: "arrive_by",
+        operator: "lte",
+        at: "2026-12-23T13:45:00.000Z",
+      },
+    });
+  },
+);
+test.each(["by 8 PM", "before 8 PM"])(
+  "B3 %s respects local day, equality and midnight",
+  (text) => {
+    const operator = text.startsWith("by") ? "lte" : "lt";
+    expect(timing(text).effective.delivery).toEqual({
+      kind: "arrive_by",
+      operator,
+      at: "2026-12-23T14:30:00.000Z",
+    });
+    const late = Date.parse("2026-12-23T23:58:00+05:30");
+    expect(timing(text, {}, late).effective.delivery).toMatchObject({
+      operator,
+      at: "2026-12-24T14:30:00.000Z",
+    });
+    expect(timing("by 12 am", {}, late).effective.delivery?.kind).toBe(
+      "arrive_by",
+    );
+    expect(timing("by 12 am", {}, late).effective.delivery).toMatchObject({
+      at: "2026-12-23T18:30:00.000Z",
+    });
+  },
+);
+
+test.each([
+  "5 minutes extra is fine",
+  "10 min later is okay",
+  "another 5 minutes",
+  "5–10 minutes late is fine",
+  "20 minutes is fine too",
+  "25 minutes is okay too",
+  "up to 10 minutes more",
+])(
+  "B3 %s cannot become a duration cap or change the original limit",
+  (phrase) => {
+    const r = timing("no peanuts under ₹200 under 15 minutes, " + phrase);
+    expect(r.effective).toEqual({
+      exclude_allergens: ["peanut"],
+      budget: { amount: 200, operator: "lt" },
+      delivery: { kind: "max_duration", minutes: 15, operator: "lt" },
+    });
+    expect(r.concerns).toContain("delivery");
+    expect(r.uncovered).toContain(phrase);
+  },
+);
+test.each([
+  "15 minutes actually within 20 minutes",
+  "15 minutes then actually 20 minutes",
+])("B3 %s cannot silently relax an established limit", (text) => {
+  const active: Limits = {
+    delivery: { kind: "max_duration", minutes: 15, operator: "lt" },
+  };
+  const r = timing(text, active);
+  expect(r.effective).toEqual(active);
+  expect(r.concerns).toContain("delivery");
+});
+test("B3 concurrent duration and deadline remain distinct in either order", () => {
+  for (const text of [
+    "by 8 pm within 15 minutes",
+    "within 15 minutes by 8 pm",
+  ]) {
+    const r = timing(text + " without sesame under ₹200");
+    expect(r.concerns).toEqual(expect.arrayContaining(["delivery", "allergy"]));
+    expect(r.unknownAllergens).toEqual(["sesame"]);
+    expect(r.uncovered).toContain(
+      text.startsWith("by") ? "within 15 minutes" : "by 8 pm",
+    );
+    expect(r.effective.budget?.amount).toBe(200);
+  }
+});
+test("B3 a soft preference and simultaneous maximum both survive", () => {
+  const r = timing("around 15 minutes, within 20 minutes");
+  expect(r.preferences).toMatchObject([{ value: { minutes: 15 } }]);
+  expect(r.effective.delivery).toEqual({
+    kind: "max_duration",
+    minutes: 20,
+    operator: "lte",
+  });
+  expect(timing("around 15 minutes from now").preferences).toMatchObject([
+    { value: { kind: "arrive_by", at: "2026-12-23T13:45:00.000Z" } },
+  ]);
+});
+test.each([
+  "under 15 minutes, actually 20",
+  "15 minutes, actually 20 rupees",
+  "under 15 minutes actually by 8 pm",
+])("B3 unresolved correction %s cannot overwrite a duration", (text) => {
+  const r = timing(text);
+  expect(r.concerns.length).toBeGreaterThan(0);
+  expect(r.effective.delivery).toMatchObject({ minutes: 15 });
+  expect(r.uncovered).toContain("actually");
+});
+test.each(["delivery in 15–20", "ETA 15–20", "ETA 15 then actually 20"])(
+  "B3 unitless ETA cues stay open without inventing money in %s",
+  (text) => {
+    const r = timing(text);
+    expect(r.concerns).toContain("delivery");
+    expect(r.effective).toEqual({});
+    expect(r.uncovered).toBe(text);
+  },
+);
+
+test.each([
+  "budget 15 then actually 20 minutes",
+  "under ₹15 then actually 20 minutes",
+  "₹ 15 then actually 20 minutes",
+  "₹15 to 20 minutes",
+])("B3 never consumes separate currency in %s", (text) => {
+  const r = timing(text);
+  expect(r.concerns).toContain("delivery");
+  expect(r.effective.delivery).toBeUndefined();
+  if (text.startsWith("₹"))
+    expect(r.provisional).toMatchObject([{ value: { amount: 15 } }]);
+  else expect(r.effective.budget?.amount).toBe(15);
+});
+test.each([
+  "under 15 minutes or 20 minutes",
+  "under 15 minutes, actually around 20 minutes",
+  "under 15 minutes, actually within 20 from now",
+])("B3 uncertain broadening stays uncovered in %s", (text) => {
+  const r = timing(text);
+  expect(r.effective.delivery).toMatchObject({ minutes: 15, operator: "lt" });
+  expect(r.concerns).toContain("delivery");
+  expect(r.uncovered).toContain("20");
+});
+test.each([
+  "around 15 minutes",
+  "15–20 minutes",
+  "no earlier than 8 pm",
+  "within 15 from now",
+])(
+  "B3 %s cannot remove unresolved allergy, active exclusions or budget",
+  (phrase) => {
+    const r = timing("without sesame and peanuts, under ₹200 " + phrase, {
+      exclude_allergens: ["dairy"],
+    });
+    expect(r.effective.budget).toEqual({ amount: 200, operator: "lt" });
+    expect(r.effective.exclude_allergens).toEqual(["dairy", "peanut"]);
+    expect(r.unknownAllergens).toEqual(["sesame"]);
+    expect(r.concerns).toContain("allergy");
+  },
+);
+test("B3 strict anchored correction keeps a tighter active deadline", () => {
+  const active: Limits = {
+    delivery: {
+      kind: "arrive_by",
+      at: "2026-12-23T13:45:00.000Z",
+      operator: "lt",
+    },
+  };
+  const r = timing("before 7:10 pm actually by 7:15 pm", active);
+  expect(r.effective).toEqual(active);
+  expect(r.concerns).toContain("delivery");
+});
+
+test.each([
+  "5 minutes flexibility",
+  "±5 minutes",
+  "give or take 10 minutes",
+  "5 minute buffer",
+  "plus 5 minutes",
+  "5 minutes grace",
+  "5 mins upar niche",
+  "10 min aage peeche",
+])(
+  "B3 preserves %s as a qualifier without creating a second limit",
+  (phrase) => {
+    for (const prefix of ["around", "under"]) {
+      const r = timing(prefix + " 15 minutes " + phrase);
+      expect(r.concerns).toContain("delivery");
+      expect(r.uncovered).toContain(phrase);
+      if (prefix === "under")
+        expect(r.effective.delivery).toEqual({
+          kind: "max_duration",
+          operator: "lt",
+          minutes: 15,
+        });
+      else {
+        expect(r.preferences[0]?.value).toMatchObject({ minutes: 15 });
+        expect(r.effective.delivery).toBeUndefined();
+      }
+    }
+  },
+);
+test("B3 negated shorthand deadline stays open", () => {
+  const r = timing("not within 15 from now");
+  expect(r.concerns).toContain("delivery");
+  expect(r.effective).toEqual({});
+  expect(r.uncovered).toBe("not within 15 from now");
 });

@@ -1,5 +1,36 @@
 # Local verification
 
+## B3 timing review
+
+**23 December 2026 · local inputs.** B2 checkpoint `f0ef2e9a4ae090bfed0b6ca74e6768c37b2cb1cd` on `codex/genie-investigation` includes 12 reviewed files. The three [B2 blobs](#b2-conflict-review) matched. Index and worktree were clean after commit. Same Windows, Node 24.16.0, npm 12.2.0, PostgreSQL 16.11 loopback disposable `_test`, lock and seed as [A1](#a1-local-baseline). GENIE_PROVIDER=offline.
+
+| Local change | Git blob |
+| --- | --- |
+| [restrictions.ts](../server/genie/restrictions.ts) | `b836304cf22284e1c71424536ca4f7f3fc0c129e` |
+| [permission.test.ts](../tests/permission.test.ts) | `50f872e6ffce998f86cd99e4301494aa7dfece9f` |
+| [catalogue.test.ts](../tests/catalogue.test.ts) | `8fffda2ec4177d7daa3573d48356e1d18af1dcbb` |
+
+**B3.1–2 · Baseline.** At 19:00 IST with no cart, “around 15 minutes” imposed a maximum, “15–20 minutes” left only a maximum of 20, “15 minutes then actually 20 minutes” kept 15, and “within 15 from now” became a ₹15 budget. A five-minute extra allowance could tighten a strict 15-minute cap to five. Existing explicit duration and clock comparisons, midnight rollover and a fixed 19:15 deadline already passed their controls. No change needed in permission admission, catalogue ETA arithmetic or cart tightening.
+
+**B3.3 · Focused cycles.** Each row ran `npm.cmd test -- tests/permission.test.ts tests/catalogue.test.ts -t B3` before and after the change. Failures exited 1, passes exited 0, with 15 unrelated tests filtered each time.
+
+| Case group | Red | Green |
+| --- | --- | --- |
+| Preferences, ranges, earliest times, same-turn correction, original clock, deadline equality and missing basis | 14 failed, 9 passed | 23/23 |
+| Extra time, alternatives, active cap, conflicting clocks, soft targets, unitless ETA cues, midnight carry | 12 failed, 30 passed | 42/42 |
+| Currency overlap, uncertain correction and alternatives, preserved allergies, strict deadline | 5 failed, 49 passed | 54/54 |
+| Negated shorthand and buffer language including ±5, give or take, upar niche and aage peeche | 9 failed, 54 passed | 63/63 |
+
+**B3.4 · Direct controls.** At 19:04 a 12-minute ETA fails a 19:15 deadline but passes a fresh 15-minute duration. At 19:15 equality depends on the operator. Before/by 8 PM use IST. A 23:58 event plus 15 minutes reaches 00:13 the next day. Address and city-reference estimates are distinguished. No destination basis yields no ETA and fails both hard timing checks. “Around 15” with explicit minutes creates a preference. A soft target alone does not reject 20 or 25, while a separate maximum still applies. A delta prompts review and grants no extra time.
+
+**Final checks.** All commands exited 0. Typecheck and production build passed via `npm.cmd run typecheck` and `npm.cmd run build`. The focused command above passed 63 with 15 filtered. `npm.cmd test -- tests/permission.test.ts tests/catalogue.test.ts tests/restrictions.test.ts` passed 142/142 and `npm.cmd test -- tests/genie.test.ts` passed 40/40. `npm.cmd test` passed 359/359 in 17 files, 17:53:33 IST, 194.98 s with zero skips. Prettier and `git diff --check` passed.
+
+**Independent replays.** Local `.superpowers/sdd/2026-12-23-genie-restrictions/timing-B3.ps1` and `invariants-B2.ps1` used `node --import tsx --input-type=module` and exited 0. Three event clocks × three operators/preferences × two anchor modes × six allowance variants yielded 108 requests. Nine elapsed times and 31 ETAs per request matched 30,132 expected comparisons with independent price and allergy checks. B2 replay passed 960 mixed inputs with 5,760 altered or omitted evidence variants.
+
+**Consumer boundary.** Local `compare-B3.ps1` used the same Node invocation and compared B2 permission source from Git against current admission with shared dependencies. All 2,880 returned scopes matched and all 9,288 slices were exact (exit 0). The production diff is confined to review. Existing admission already binds the original event time.
+
+**Open.** Only review interprets these additional phrases. Legacy command admission and chat still follow the established path. Unqualified numbers without a timing cue remain ambiguous. Coverage is bounded to tested forms. B4 must gate command coverage. D3 owns the permission, display and ranking of comparisons. Later consumers must carry the original timestamp and recheck real basket ETA at decision time. No live provider, deployment or sealed run.
+
 ## B2 conflict review
 
 **Inputs · 23 December 2026.** Local B1 checkpoint `c7749e986e02c7562206ac3258eddb749641d187` includes the 13 reviewed files and matches the four [B1 fingerprints](#b1-source-observations). Clean after commit on `codex/genie-investigation`. Same Windows, Node 24.16.0, npm 12.2.0, PostgreSQL 16.11 loopback disposable `_test`, seed and lock as [A1](#a1-local-baseline). GENIE_PROVIDER=offline. B2 changes relative to this checkpoint follow.

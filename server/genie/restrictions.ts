@@ -344,25 +344,132 @@ export function bindReviewSource(scope: Scope, text: string, now: number) {
   sources.set(scope, { text, now });
 }
 
-function budgetTerms(text: string, observations: Observation[]) {
+// Review-only phrases. Preserve offsets by masking complete clauses before
+// the ordinary grammar can consume a range endpoint or a number as money.
+function reviewTiming(
+  text: string,
+  now: number,
+  original: Observation[],
+  flag: (c: Concern) => void,
+) {
+  const terms: Observation[] = [];
+  const mask = (phrase: string) => ";".repeat(phrase.length);
+  const unit = String.raw`min(?:ute)?s?\b`;
+  const clock = String.raw`(?:0?[1-9]|1[0-2])(?::[0-5]\d)?\s*(?:am|pm)\b`;
+  const earliest = String.raw`(?:no\s+earlier\s+than|not\s+before|at\s+least)\s+(?:\d{1,4}\s*${unit}|${clock})`;
+  const range = String.raw`(?:between\s+\d{1,4}\s*(?:${unit})?\s+and|\d{1,4}\s*(?:${unit})?\s*(?:[-–—]|to))\s*\d{1,4}\s*${unit}`;
+  // Deltas describe a possible change, never an independent maximum.
+  const deltaPrefix = String.raw`(?:another|extra|additional|plus|give\s+or\s+take)\s+\d{1,4}\s*${unit}`;
+  const deltaSuffix = String.raw`\d{1,4}\s*${unit}\s+(?:extra|more|later?|longer|flexibility|buffer|grace|upar\s+nee?che|upar\s+niche|aage\s+p(?:ee|i)che|(?:is\s+)?(?:fine|okay|ok)\s+too)\b`;
+  const unitless = String.raw`(?:ETA|delivery(?:\s+in)?)\s+\d{1,4}\s*(?:[-–—]|then\s+actually\s+)\s*\d{1,4}\b(?!\s*${unit})`;
+  const unsupported = new RegExp(
+    String.raw`\b(?:${earliest}|${range}|${deltaPrefix}|${deltaSuffix}|${unitless})|±\s*\d{1,4}\s*${unit}`,
+    "gi",
+  );
+  let masked = text.replace(unsupported, (phrase) => {
+    flag("delivery");
+    return mask(phrase);
+  });
+  function record(
+    quote: string,
+    start: number,
+    minutes: number,
+    anchored: boolean,
+    preference = false,
+    operator: "lt" | "lte" = "lte",
+  ) {
+    terms.push({
+      quote,
+      start,
+      end: start + quote.length,
+      turn: "current",
+      scope: "basket",
+      field: "delivery",
+      relationship: preference ? "preference" : "additional",
+      value: anchored
+        ? {
+            kind: "arrive_by",
+            operator,
+            at: new Date(now + minutes * 60000).toISOString(),
+          }
+        : { kind: "max_duration", operator, minutes },
+    });
+    return mask(quote);
+  }
+  masked = masked.replace(
+    /\b(?:around|about|roughly)\s+(\d{1,4})\s*min(?:ute)?s?\b(\s+from now\b)?/gi,
+    (phrase, n, anchor, start) =>
+      record(phrase, start, Number(n), !!anchor, true),
+  );
+  masked = masked.replace(
+    /\b(under|within)\s+(\d{1,4})\s+from now\b/gi,
+    (phrase, op, n, start) =>
+      record(
+        phrase,
+        start,
+        Number(n),
+        true,
+        false,
+        op.toLowerCase() === "under" ? "lt" : "lte",
+      ),
+  );
+  masked = masked.replace(
+    /(?<![\w₹.,])\d{1,4}\s+then\s+actually\s+(\d{1,4})\s*min(?:ute)?s?\b(?!\s+from now)/gi,
+    (phrase, n, start) => {
+      if (
+        original.some(
+          (o) => o.field === "budget" && o.start <= start && start < o.end,
+        )
+      ) {
+        flag("delivery");
+        return phrase;
+      }
+      return record(phrase, start, Number(n), false);
+    },
+  );
+  // A range may start inside a currency phrase. Retain its independently
+  // evidenced amount even when the rest requires clarification.
+  for (const o of original) {
+    if (
+      o.field === "budget" &&
+      /₹|\b(?:budget|rupees)\b|rs\b/i.test(o.quote) &&
+      masked.slice(o.start, o.end) !== o.quote
+    )
+      terms.push(o);
+  }
+  return { masked, terms };
+}
+
+function resolveCorrections(text: string, observations: Observation[]) {
   const superseded: Observation[] = [];
   const corrected = new Set<Observation>();
   // Replace only an adjacent, same-scope interpretation on this utterance.
   // Prior limits and other simultaneous bounds never enter this list.
   const terms: Observation[] = [];
   for (const o of observations) {
-    if (o.field === "budget" && o.relationship === "correction") {
+    if (
+      (o.field === "budget" || o.field === "delivery") &&
+      o.relationship === "correction"
+    ) {
       const prior = terms.at(-1);
       if (
-        prior?.field === "budget" &&
+        prior?.field === o.field &&
+        (prior.field === "budget" ||
+          (o.field === "delivery" && prior.value.kind === o.value.kind)) &&
         prior.scope === o.scope &&
         (prior.relationship === "additional" ||
           prior.relationship === "provisional" ||
           corrected.has(prior)) &&
-        /^[\s,]*$/.test(text.slice(prior.end, o.start))
+        (o.field === "delivery" ? /^[\s,]*(?:then\s+)?$/i : /^[\s,]*$/).test(
+          text.slice(prior.end, o.start),
+        )
       ) {
         terms.pop();
-        superseded.push(prior);
+        superseded.push({
+          ...prior,
+          end: o.start,
+          quote: text.slice(prior.start, o.start),
+        });
         corrected.add(o);
       }
     }
@@ -411,10 +518,11 @@ export function resolveReview(
   // Mask only complete, independent non-food clauses in the review scan.
   // A delimiter prevents the exclusion-list grammar from swallowing the
   // following clause. Keep the original offsets and the full condition.
-  const masked = text.replace(
-    /\bno\s+earlier\s+than\s+\d{1,4}\s*min(?:ute)?s?\b|\bunless\s+delivery\s+is\s+free\b(?!-|\s+(?:of|from)\b)/gi,
+  const timing = reviewTiming(text, now, original.observations, flag);
+  const masked = timing.masked.replace(
+    /\bunless\s+delivery\s+is\s+free\b(?!-|\s+(?:of|from)\b)/gi,
     (phrase: string) => {
-      flag(/^no/i.test(phrase) ? "delivery" : "condition");
+      flag("condition");
       return ";".repeat(phrase.length);
     },
   );
@@ -456,14 +564,21 @@ export function resolveReview(
   }
   const overlapsDispute = (o: Observation) =>
     disputed.some((s) => o.start < s.end && s.start < o.end);
-  const { terms, corrected, superseded } = budgetTerms(
+  const { terms, corrected, superseded } = resolveCorrections(
     text,
-    scan.observations.filter(
-      (o) => o.field === "exclude_allergens" || !overlapsDispute(o),
-    ),
+    [...scan.observations, ...timing.terms]
+      .sort((a, b) => a.start - b.start)
+      .filter((o) => o.field === "exclude_allergens" || !overlapsDispute(o)),
   );
   const covered = [...superseded];
   for (const o of terms) {
+    if (
+      o.field === "delivery" &&
+      /\b(?:or|actually|instead|not)\s+$/i.test(text.slice(0, o.start))
+    ) {
+      flag("delivery");
+      continue;
+    }
     if (o.field === "exclude_allergens") {
       if (o.value.length && !merge({ exclude_allergens: o.value })) continue;
       if (overlapsDispute(o)) continue;
@@ -477,6 +592,22 @@ export function resolveReview(
       result.preferences.push(o);
     } else if (o.field === "delivery") {
       if (!merge({ delivery: o.value })) continue;
+      if (
+        active.delivery &&
+        corrected.has(o) &&
+        !isDeepStrictEqual(
+          tighten({ delivery: active.delivery }, { delivery: o.value })
+            .delivery,
+          o.value,
+        )
+      ) {
+        flag("delivery");
+        continue;
+      }
+      if (
+        /^[\s,]*(?:then\s+)?actually\s+\d+\s*[.!?]?$/i.test(text.slice(o.end))
+      )
+        flag("delivery");
     } else if (o.field === "diet") {
       merge({ diet: o.value });
     } else if (

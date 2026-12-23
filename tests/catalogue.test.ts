@@ -1,5 +1,7 @@
 import { test, expect } from "vitest";
 import { user } from "./helpers.js";
+import { admit } from "../server/genie/permission.js";
+import { resolveReview } from "../server/genie/restrictions.js";
 import { pool } from "../server/db/client.js";
 import { seed, source } from "../server/catalogue/seed.js";
 import {
@@ -95,4 +97,115 @@ test("maximum prep, one conservative rounding, strict and absolute cutoffs", () 
       }),
     ).toBe(operator === "lte");
   }
+});
+
+const eventTime = Date.parse("2026-12-23T19:00:00+05:30");
+function etaAt(minutes: number, elapsed = 0) {
+  const point = references.Bengaluru;
+  return estimateEta(
+    point,
+    { city: "Bengaluru", coordinates: point },
+    [minutes],
+    eventTime + elapsed * 60000,
+  );
+}
+test.each(["under 15 minutes", "within 15 minutes"])(
+  "B3 %s has no automatic 5 or 10 minute grace",
+  (text) => {
+    const s = admit(text, null, eventTime);
+    const limit = resolveReview(s, [], {}).effective.delivery;
+    expect(
+      [14, 15, 20, 25].map((m) => passesDelivery(etaAt(m), limit)),
+    ).toEqual([true, text.startsWith("within"), false, false]);
+    expect(passesDelivery(etaAt(12, 4), limit)).toBe(true);
+  },
+);
+test("B3 anchored deadline rejects 19:16 across retries and after expiry", () => {
+  const s = admit("within 15 minutes from now", null, eventTime);
+  const first = resolveReview(s, [], {}).effective.delivery;
+  const later = admit("show more", null, eventTime + 4 * 60000);
+  const bound = resolveReview(later, [], { delivery: first }).effective
+    .delivery;
+  expect(bound).toEqual(first);
+  expect(passesDelivery(etaAt(11, 4), bound)).toBe(true);
+  expect(passesDelivery(etaAt(12, 4), bound)).toBe(false);
+  expect(passesDelivery(etaAt(0, 16), bound)).toBe(false);
+  expect(
+    passesDelivery(etaAt(12, 4), resolveReview(s, [], {}).effective.delivery),
+  ).toBe(false);
+});
+test("B3 fixed before and by treat equality differently", () => {
+  for (const prefix of ["before", "by"]) {
+    const s = admit(prefix + " 8 PM", null, eventTime);
+    const limit = resolveReview(s, [], {}).effective.delivery;
+    expect([59, 60, 61].map((m) => passesDelivery(etaAt(m), limit))).toEqual([
+      true,
+      prefix === "by",
+      false,
+    ]);
+  }
+});
+test("B3 missing destination basis never establishes a time match", () => {
+  const point = references.Bengaluru;
+  const absent = estimateEta(point, { city: "unknown" }, [14], eventTime);
+  expect(absent).toBeNull();
+  expect(
+    passesDelivery(absent, {
+      kind: "max_duration",
+      operator: "lte",
+      minutes: 15,
+    }),
+  ).toBe(false);
+  expect(
+    passesDelivery(absent, {
+      kind: "arrive_by",
+      operator: "lte",
+      at: "2026-12-23T13:45:00Z",
+    }),
+  ).toBe(false);
+  expect(
+    estimateEta(point, { city: "Bengaluru" }, [14], eventTime),
+  ).toMatchObject({
+    approximate: true,
+    location_basis: "city_reference",
+    minutes: 14,
+  });
+  expect(etaAt(14)).toMatchObject({
+    approximate: false,
+    location_basis: "address",
+  });
+});
+
+test("B3 nearby estimates under a soft goal remain subject to independent hard caps", () => {
+  const s = admit("around 15 minutes under ₹200", null, eventTime);
+  const soft = resolveReview(s, [], {});
+  expect(soft.effective.delivery).toBeUndefined();
+  expect(soft.effective.budget).toEqual({ amount: 200, operator: "lt" });
+  const cap = resolveReview(s, [], {
+    delivery: { kind: "max_duration", operator: "lt", minutes: 15 },
+  });
+  const inclusive = resolveReview(s, [], {
+    delivery: { kind: "max_duration", operator: "lte", minutes: 20 },
+  });
+  for (const minutes of [10, 14, 15, 20, 25]) {
+    const eta = etaAt(minutes);
+    expect(passesDelivery(eta, soft.effective.delivery)).toBe(true);
+    expect(passesDelivery(eta, cap.effective.delivery)).toBe(minutes < 15);
+    expect(passesDelivery(eta, inclusive.effective.delivery)).toBe(
+      minutes <= 20,
+    );
+  }
+});
+test("B3 deadline at midnight remains fixed across the date boundary", () => {
+  const late = Date.parse("2026-12-23T23:58:00+05:30");
+  const p = references.Bengaluru;
+  const s = admit("within 15 minutes from now", null, late);
+  const limit = resolveReview(s, [], {}).effective.delivery;
+  expect(limit).toMatchObject({ at: "2026-12-23T18:43:00.000Z" });
+  expect(
+    passesDelivery(
+      estimateEta(p, { city: "Bengaluru" }, [12], late + 4 * 60000),
+      limit,
+    ),
+  ).toBe(false);
 });

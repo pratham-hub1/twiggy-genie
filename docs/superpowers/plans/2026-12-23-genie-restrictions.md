@@ -10,7 +10,7 @@
 
 **Spec:** [Consolidated design](../specs/2026-12-23-genie-restrictions-design.md) · [decisions](../../../Notebook.md#c2-and-b-discussion-checkpoint) · [findings](../../genie-review-evidence.md#c2-and-b-design-review)
 
-**Status** · Plan and all four defaults approved. Phase A, B1 and B2 verified locally. Stop for discussion before B3. This extension sits after [Task 8.5](2026-12-21-genie-investigation.md#execution-checkpoint). Earlier checked work stays historical. Do not advance 8.6–8.9 from this document.
+**Status** · Plan and all four defaults approved. Phase A, B1, B2 and B3 verified locally. Stop for discussion before B4. This extension sits after [Task 8.5](2026-12-21-genie-investigation.md#execution-checkpoint). Earlier checked work stays historical. Do not advance 8.6–8.9 from this document.
 
 ## Global Constraints
 
@@ -32,7 +32,7 @@
 
 ## Using the checklist
 
-**Next pending** · B3, after the B2 discussion. Work on one numbered card at a time. Split its examples into separate test cycles. Run the named test file with `npm test -- tests/<name>.test.ts -t "<case ID>"` using the card ID in new test names. For a regression, record the expected assertion failure before editing. A loader failure or zero discovered tests is not a reproduction. When an existing check already passes, record a characterization and use a negative control. Do not manufacture a red failure. No production edits for a passing characterization.
+**Next pending** · B4, after the B3 discussion. Work on one numbered card at a time. Split its examples into separate test cycles. Run the named test file with `npm test -- tests/<name>.test.ts -t "<case ID>"` using the card ID in new test names. For a regression, record the expected assertion failure before editing. A loader failure or zero discovered tests is not a reproduction. When an existing check already passes, record a characterization and use a negative control. Do not manufacture a red failure. No production edits for a passing characterization.
 
 **Closing a card** · Save the observed red and green results, case IDs, seed, runtime, revision plus local diff, exact commands, exits, counts, skips and residual risk in [local verification](../../local-verification.md). Link the evidence beside its last box. Check the negative case, preserved legacy behavior and consumer boundary independently. Update [proofs](../../genie-investigation-proofs.md), [matrix](../../correctness-plan.md#verification-matrix), [Notebook](../../../Notebook.md), original plan checkpoint and affected contracts/guides. Review only the intended diff, run `git diff --check`, and isolate the task in a commit when authorized. No blanket staging. Keep blocked boxes open. Mark observations Pass, Fail, Open or Unexercised with scope. A card closes only with evidence for every step. A phase closes only after its integration check. Do not turn this draft into a completion report.
 
@@ -104,11 +104,11 @@ Card IDs use a letter and digit. F1–F20 refer only to Notebook feedback. Histo
 
 **Files** · Modify server/genie/permission.ts and restrictions.ts. Exercise server/catalogue/eta.ts and server/cart/limits.ts via tests/permission.test.ts and tests/catalogue.test.ts.
 
-- [ ] **B3.1 Reproduce** · At 19:00 test under 15, within 15, around 15, 15–20, 15 then actually 20, before/by 8 PM and within 15 from now. Check 14, 15, 20, 25 and an estimate of 12 at 19:04.
-- [ ] **B3.2 Check the boundary** · Run `npm test -- tests/permission.test.ts tests/catalogue.test.ts -t "B3"` and inspect the failed assertion or recorded negative control.
-- [ ] **B3.3 Change or inspect** · Keep max_duration and arrive_by distinct. Anchor the latter once to the original event using project local time conventions. Classify soft timing separately. Preserve unsupported earliest bounds, two incompatible kinds and ambiguous ranges for clarification. Keep other fields unchanged.
-- [ ] **B3.4 Verify** · `npm test -- tests/permission.test.ts tests/catalogue.test.ts tests/restrictions.test.ts`. Strict 15 accepts 14 only among those values. Inclusive also accepts 15. Fixed 19:15 rejects 19:16 even after a retry. Include midnight, elapsed time and missing location basis.
-- [ ] **B3.5 Close** · Apply the closing checks above. Link the run, negative control, review and outstanding gaps here.
+- [x] **B3.1 Reproduce** · At 19:00 test under 15, within 15, around 15, 15–20, 15 then actually 20, before/by 8 PM and within 15 from now. Check 14, 15, 20, 25 and an estimate of 12 at 19:04.
+- [x] **B3.2 Check the boundary** · Run `npm test -- tests/permission.test.ts tests/catalogue.test.ts -t "B3"` and inspect the failed assertion or recorded negative control.
+- [x] **B3.3 Change or inspect** · Keep max_duration and arrive_by distinct. Anchor the latter once to the original event using project local time conventions. Classify soft timing separately. Preserve unsupported earliest bounds, two incompatible kinds and ambiguous ranges for clarification. Keep other fields unchanged.
+- [x] **B3.4 Verify** · `npm test -- tests/permission.test.ts tests/catalogue.test.ts tests/restrictions.test.ts`. Strict 15 accepts 14 only among those values. Inclusive also accepts 15. Fixed 19:15 rejects 19:16 even after a retry. Include midnight, elapsed time and missing location basis.
+- [x] **B3.5 Close** · Apply the closing checks above. [B3 evidence, negative controls and open questions](../../local-verification.md#b3-timing-review).
 
 ### B4 · Limit direct commands to fully understood effects
 
