@@ -15,10 +15,12 @@
 <p align="center">
   <strong><a href="#connect-via-mcp">Connect via MCP</a></strong> ·
   <a href="#verified-with-gemini-via-antigravity">Gemini walkthrough</a> ·
-  <a href="#get-a-live-evaluator-token">Get a test token</a> ·
+  <a href="#test-logins-and-evaluator-access">Evaluator access</a> ·
   <a href="#follow-one-order-through-mcp">Try the tools</a> ·
   <a href="docs/mcp-contract.md">API contract</a> ·
+  <a href="#feature-status">Features</a> ·
   <a href="ARCHITECTURE.md">Architecture</a> ·
+  <a href="#ai-usage-log">AI usage log</a> ·
   <a href="#online-evaluation">Results</a> ·
   <a href="https://twiggy-genie-tau-olive.vercel.app">Web chat</a>
 </p>
@@ -54,6 +56,18 @@ The quoted ETA was 36 minutes. The simulator advances on an accelerated clock, s
 Gemini compared 13 vegetarian Pav Bhaji variants across three open restaurants. Two at Urban Junction 109 tied at **₹92**. Gemini added the Regular with an 18-minute ETA over the Large at 25 minutes. An independent `view_cart` call confirmed one Regular at ₹92. This check stopped at the cart.
 
 ## Connect via MCP
+
+### Test logins and evaluator access
+
+Choose one identity for the entire test. Each evaluator gets a private cart and order history.
+
+| What you want to test | How to start |
+| --- | --- |
+| Web chat and returning login | [Create a test account](https://twiggy-genie-tau-olive.vercel.app) with a unique email you control, a new password of 10–256 characters and a fictional address. Try Bengaluru, Vegetarian and ₹500. Select **Open Genie**. To return, choose **Already registered? Sign in** with the same email and password. |
+| Web and MCP on the same account | Choose **Connect via MCP** on that account and [copy your private configuration](#use-your-own-twiggy-account). Add an item from your assistant and check **Live cart** in the browser. |
+| Automated MCP tests | [Request a fresh bearer](#get-a-live-evaluator-token). This identity has no web password. Reuse its token across calls. For signed-in approval above ₹2,000, use the web account flow. |
+
+There are no shared demo credentials. To check isolation, open a private window, create a second account and verify that its cart and **My Orders** start empty.
 
 ### Use your own Twiggy account
 
@@ -181,6 +195,49 @@ PLACED ───── ACCEPTED ───── PREPARING ───── OUT_FO
 
 Cancel before preparation begins. Chat restores the latest 30 completed exchanges per account. My Orders lists the latest 30 orders.
 
+## Feature status
+
+| Brief | Status | Where to check |
+| --- | --- | --- |
+| M1 · Identity and profiles | Implemented | [Test logins and account isolation](#test-logins-and-evaluator-access) |
+| M2 · Commerce API | Implemented with simulated delivery | [Menus, basket, checkout, tracking and cancellation](#follow-one-order-through-mcp) |
+| M3 · Remote MCP | Live · eight required tools plus `update_cart` | [Gemini walkthrough](#verified-with-gemini-via-antigravity) and [tool contract](docs/mcp-contract.md) |
+| M4 · Conversational ordering | Live · measured on supplied intents | [Multi-turn web journey](#try-the-live-app) and [task outcomes](#online-evaluation) |
+| M5 · Guardrails | Server checks implemented | [Diet, allergen, confirmation and approval checks](#verify-the-safeguards) |
+| M6 · Evaluation | Runner and results published | [40 supplied cases and two separate controls](#online-evaluation) |
+
+The web app also streams replies and tool activity, restores recent conversations and pushes order updates over SSE.
+
+<details>
+<summary>Engineering review · F1–F20 status and evidence</summary>
+
+F1–F20 are project review criteria. Each status describes the scope of the linked implementation, check or measurement. The [release results](#release-results) report observed task success.
+
+| ID | Review area | Status and evidence |
+| --- | --- | --- |
+| F1 | Model decisions | Implemented · [Genie can investigate, clarify or rank candidates](server/genie/investigate.ts). |
+| F2 | Missing evidence | Bounded · [search and menu reads](server/genie/investigate.ts) operate within a per-turn budget. |
+| F3 | Intent and alternatives | Tested scenarios · [action permissions](server/genie/permission.ts) separate browsing from edits. [Discovery tests](tests/investigate.test.ts) cover alternatives. |
+| F4 | Trusted enforcement | Implemented · [checkout](server/checkout/service.ts) rechecks ownership, the quote and approval. |
+| F5 | Tool instructions | Documented · [typed definitions](server/mcp/tools.ts) and [client contract](docs/mcp-contract.md) describe inputs and effects. |
+| F6 | Evidence for decisions | Implemented · [evidence tracking](server/genie/evidence.ts) binds references to observed results. |
+| F7 | Bounded recovery | Implemented · [investigation limits](server/genie/investigate.ts) and [cart operations](drizzle/006_cart_operations.sql) bound reads and record writes. |
+| F8 | Baseline comparison | Separate analysis · [paired comparisons](scripts/compare.ts) and [independent replay](scripts/replay.ts) support matched runs. |
+| F9 | Failure isolation | Case-level handling · the [runner](scripts/eval.ts) records errors and [scoring checks](tests/online-eval.test.ts) retain non-passes in the denominator. |
+| F10 | Uncertain writes | Implemented · [cart operations](server/cart/service.ts) and [confirmation replay](server/checkout/service.ts) support recovery. |
+| F11 | Action schemas | Locally validated · [decision schemas](server/genie/decisions.ts) and [provider tests](tests/nim.test.ts) check model output. |
+| F12 | Conflicting instructions | Tested scenarios · [consent tests](tests/consent.test.ts) exercise distinct customer permissions. |
+| F13 | Reproducibility | Documented · [setup and development checks](#run-locally) and [evaluation commands](#reproduce). |
+| F14 | Interface agreement | Verified paths · [MCP tests](tests/mcp.test.ts) and [browser checks](scripts/mcp-browser.ts) exercise client and server together. |
+| F15 | Policy enforcement | Tested scenarios · [cart](tests/cart.test.ts) and [checkout](tests/checkout.test.ts) exercise eligibility and approval boundaries. |
+| F16 | Uncertainty | Scoped · [evidence](server/genie/evidence.ts) and [safety checks](server/genie/safety.ts) distinguish known facts from unresolved concerns. |
+| F17 | State and ownership | Implemented · [account history](server/genie/turns.ts) separates display text from active permissions. |
+| F18 | Action sequence | Tested scenarios · [evaluation checks](tests/evals.test.ts) inspect prompts, approvals and recorded operations. |
+| F19 | Outcome categories | Reported · [run breakdown](#release-results) separates task outcomes, provider limits and detected violations. |
+| F20 | Run provenance | Reported · [release results](#release-results) identify the build, model settings and measured calls. Missing usage and cost remain unknown. |
+
+</details>
+
 ## How it works
 
 | Component | Responsibility |
@@ -304,6 +361,49 @@ Use a loopback HTTP `APP_ORIGIN`, the provider configuration above and a local `
 For a paced batch, set `EVAL_PACED=1` in the runner environment before the public command. It waits at least five seconds between cases. After HTTP 429 or HTTP 503 with Retry-After it waits until at least 61 seconds after the response, respecting longer provider delays. The pause is outside measured conversation latency. Failed cases stay in the results. This setting has no effect on deployed chat.
 
 The runner saves a timestamped JSON report and exits nonzero on any non-pass. Only originals count toward the summary. Missing pricing or usage leaves cost unknown. To estimate charges, set `EVAL_PRICING_INR` to JSON with numeric `input` and `output` rates per million tokens and a `source` string.
+
+## AI usage log
+
+I built Twiggy Genie as a solo project with substantial AI assistance. Codex generated a large part of the application code and tests, helped investigate behaviour and prepared deployment changes. I set the product priorities, chose how ordering and consent should work, tested customer journeys and approved releases.
+
+| Tool | Role |
+| --- | --- |
+| OpenAI Codex | Design exploration, implementation, debugging, technical review, automated tests, infrastructure configuration and documentation |
+| NVIDIA NIM | Model comparisons and live evaluation of conversational ordering |
+| NVIDIA Nemotron 3.5 Super VL | Inference for the hosted Genie agent |
+| Gemini via Antigravity | External MCP client for [cart comparison, checkout and tracking](#verified-with-gemini-via-antigravity) |
+| MCP Inspector | Protocol and tool schema checks |
+
+<details>
+<summary>Development activity · 12 Codex conversations · 21–27 December 2026</summary>
+
+| Period | Workstream | AI contribution | My decisions and checks |
+| --- | --- | --- | --- |
+| 21 Dec | Requirements and architecture | Analysed the brief and dataset, compared stacks and drafted edge cases. | Set the hosting budget and defined how dietary rules, spending limits and checkout should work. |
+| 21–23 Dec | Commerce | Implemented identity, catalogue search, carts, transactional checkout and the order simulator. | Reviewed workflows and decided how to handle conflicting limits and cart changes. |
+| 21–23 Dec | MCP and web | Built typed tools, per-user authentication and the React ordering interface. | Prioritised one commerce backend for external assistants and Genie. |
+| 23–24 Dec | Technical review | A separate Codex review examined discovery, consent, restrictions and interrupted operations. Codex added regression tests. | Challenged where the model should have discretion and selected changes to the server checks. |
+| 24–26 Dec | Model and search | Compared model configurations and traced tool selection, menu evidence and ranking. | Chose Super for the hosted agent and prioritised live customer journeys for acceptance. |
+| 26–27 Dec | Ordering behaviour | Refined cheapest-item search, dietary interpretation, cuisine alternatives and follow-up handling. | Supplied customer scenarios and required explicit labels for alternatives. |
+| 27 Dec | Account experience | Added saved chat, My Orders, live tracking and private MCP configuration copying. | Tested ordering and refresh behaviour and specified the two entry points after sign-in. |
+| 27 Dec | Hosting and integration | Configured Supabase migrations, scheduled jobs and Vercel hosting and ran deployment checks. | Selected hosting, approved production changes and tested the deployed experience. |
+| 27 Dec | Evaluation and documentation | Developed the evaluation runner, analysed results and drafted setup and architecture guides. | Reviewed the results and decided what to demonstrate in the walkthrough. |
+
+</details>
+
+<details>
+<summary>Engineering decisions and verification</summary>
+
+- **Checkout authority.** I required explicit consent for placement. Codex implemented a server-issued preview bound to the owner and cart revision, with checks for expiry and duplicate placement.
+- **Model discretion.** I chose to let Genie investigate and rank dishes. Commerce code checks the actual menu, price, dietary constraints and permissions before changing the basket or placing an order.
+- **Cheapest Pav Bhaji.** My web test prompted a review of when search results were sampled. Codex moved price ordering ahead of sampling for eligible named-dish searches. A live comparison surfaced both ₹92 options and used ETA to break the tie.
+- **Orders after refresh.** I wanted customers to find an order after checkout cleared the cart. Codex implemented account history and live updates. Browser checks covered refresh, external MCP activity and separate accounts.
+
+Verification included TypeScript and production builds, regression and concurrency tests, browser journeys, MCP interoperability checks and live deployment checks. The [online evaluation](#online-evaluation) reports results for all 40 supplied intents separately from the [Gemini walkthrough](#verified-with-gemini-via-antigravity).
+
+I take responsibility for the submitted code, [engineering decisions](ARCHITECTURE.md) and reported results.
+
+</details>
 
 ## Dataset and licensing
 

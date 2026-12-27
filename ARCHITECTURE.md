@@ -16,6 +16,32 @@ flowchart TD
   Orders -->|SSE| Web
 ```
 
+## Data model
+
+The [PostgreSQL migrations](drizzle) define the keys and constraints below. A draft represents a basket. A preview captures the proposed purchase. An order records the accepted purchase.
+
+| Relationship | Cardinality and invariant |
+| --- | --- |
+| `accounts` → `credentials` | One account can have multiple expiring web sessions and MCP bearers. Credentials are looked up by digest. An evaluator account has a profile without a login password. |
+| `restaurants` → `dishes` | Each dish references one restaurant. The menu supplies prices, diet tags, allergens and preparation times. |
+| `accounts` → `drafts` | A partial unique index permits at most one active draft per owner. Each draft carries a revision, lines and limits. |
+| `drafts` → `previews` | A draft can have multiple previews. Each stores its owner, draft revision, quoted cart, destination and expiry. |
+| `previews` → `approvals` | A preview has at most one additional approval. It records the owner, draft, revision, total and provenance. |
+| `drafts` and `previews` → `orders` | Unique constraints on both draft and confirmation allow at most one order from either. Each order stores a snapshot, destination, schedule and status. |
+| `accounts` → `conversations` | At most one row per owner stores working state and a separate display transcript. |
+| `accounts` → `receipts` and `cart_operations` | Owner-scoped keys distinguish repeated commands from new edits and support recovery after interrupted calls. |
+
+For example, a customer may change quantity after viewing a quote. The draft revision advances, so checkout rejects the old preview. If placement succeeded but the response was lost, retrying the winning confirmation resolves to the existing order.
+
+## Engineering trade-offs
+
+| Decision | Benefit | Cost and mitigation |
+| --- | --- | --- |
+| Share MCP tools between Genie and external clients | Both paths use the same commerce rules and per-user identity. | Genie incurs an HTTP round trip. Bounded reads and a turn deadline limit time spent on discovery. |
+| Let the model investigate and rank within a fixed budget | Genie can adapt to natural wording while the server controls spending and consent. | A bounded search can miss candidates. For named cheapest-dish requests, the catalogue can sort eligible matches before sampling. |
+| Store snapshots alongside relational keys | A confirmed order retains its quoted items and destination as the profile and menu change. | Copies require freshness checks. Checkout validates the owner, revision, destination and expiry under lock. |
+| Combine scheduled updates with reconciliation on reads | Simulated delivery progresses across serverless invocations and closed browser tabs. | Scheduler and application timing must agree. Tracking reconciles elapsed time, and the browser reconnects after short SSE sessions. |
+
 ## Identity and tools
 
 [Identity routes](server/identity/routes.ts) issue separate web sessions and bearer tokens. Each evaluator request creates a fresh account. [Genie's MCP client](server/genie/client.ts) connects to the [same endpoint](server/mcp/endpoint.ts) as an external assistant. Tool handlers derive the owner from the token. The [MCP contract](docs/mcp-contract.md) lists inputs, outputs and failure handling.
