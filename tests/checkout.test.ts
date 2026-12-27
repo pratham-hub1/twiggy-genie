@@ -1,4 +1,5 @@
-import { test, expect, beforeEach } from "vitest";
+import { test, expect, beforeEach, vi } from "vitest";
+import * as database from "../server/db/client.js";
 import { account, user } from "./helpers.js";
 import { pool } from "../server/db/client.js";
 import { seed } from "../server/catalogue/seed.js";
@@ -236,6 +237,144 @@ test.each(["profile", "closure", "draft"])(
       expect(await count(p.owner)).toBe(0);
     } finally {
       conn.release(true);
+    }
+  },
+);
+
+test.each([0, 1])("G2 locked arrival at 19:15 plus %i ms", async (offset) => {
+  const p = await user();
+  const deadline = Date.parse("2026-12-24T19:15:00+05:30");
+  let now = deadline - 29 * 60000;
+  const timer = vi.spyOn(database, "clock").mockImplementation(async () => now);
+  const conn = await pool.connect();
+  try {
+    await pool.query("update dishes set prep_minutes=16 where id='D0618'");
+    const delivery = {
+      kind: "arrive_by" as const,
+      operator: "lte" as const,
+      at: new Date(deadline).toISOString(),
+    };
+    const c = await addToCart(p, {
+      dish_id: "D0618",
+      initial_constraints: { delivery },
+    });
+    const v = await previewOrder(p);
+    expect(v.cart.eta?.minutes).toBe(28);
+    await conn.query("begin");
+    await conn.query("select id from previews where id=$1 for update", [
+      v.confirmation_id,
+    ]);
+    const pending = placeOrder(p, v.confirmation_id);
+    let blocked = false;
+    for (let i = 0; i < 100 && !blocked; i++) {
+      blocked = (
+        await conn.query(
+          "select exists(select 1 from pg_locks where not granted and pg_backend_pid()=any(pg_blocking_pids(pid))) as blocked",
+        )
+      ).rows[0].blocked;
+      if (!blocked) await conn.query("select pg_sleep(0.01)");
+    }
+    now += 60000 + offset;
+    await conn.query("commit");
+    if (!offset) {
+      const placed = await pending;
+      expect(placed.eta?.estimated_arrival_at).toBe(delivery.at);
+      expect(Date.parse(placed.placed_at)).toBe(now);
+    } else {
+      await expect(pending).rejects.toMatchObject({ code: "ETA_EXCEEDED" });
+      await expect(previewOrder(p)).rejects.toMatchObject({
+        code: "ETA_EXCEEDED",
+      });
+      expect(await count(p.owner)).toBe(0);
+      expect((await viewCart(p))?.revision).toBe(c.revision);
+      await updateCart(p, {
+        cart_id: c.cart_id,
+        expected_revision: c.revision,
+        change: {
+          kind: "set_constraints",
+          constraints: {
+            delivery: {
+              ...delivery,
+              at: new Date(deadline + 60000).toISOString(),
+            },
+          },
+        },
+      });
+      await expect(placeOrder(p, v.confirmation_id)).rejects.toMatchObject({
+        code: "STALE_CART",
+      });
+      const fresh = await previewOrder(p);
+      const placed = await placeOrder(p, fresh.confirmation_id);
+      expect(placed.eta?.estimated_arrival_at).toBe(
+        new Date(deadline + 1).toISOString(),
+      );
+    }
+    expect(blocked).toBe(true);
+    expect(await count(p.owner)).toBe(1);
+  } finally {
+    conn.release(true);
+    timer.mockRestore();
+    await seed();
+  }
+});
+
+test.each(["address", "slower", "faster", "price", "expired"])(
+  "G2 fixed decision rechecks %s against the displayed basket",
+  async (change) => {
+    const p = await user();
+    let now = Date.parse("2026-12-24T18:30:00+05:30");
+    const timer = vi
+      .spyOn(database, "clock")
+      .mockImplementation(async () => now);
+    try {
+      await pool.query("update dishes set prep_minutes=16 where id='D0618'");
+      await addToCart(p, {
+        dish_id: "D0618",
+        initial_constraints: {
+          delivery: { kind: "max_duration", minutes: 30 },
+        },
+      });
+      const v = await previewOrder(p);
+      expect(v.cart.eta?.minutes).toBe(28);
+      if (change === "address")
+        await edit(p.owner, { address: "New delivery address" });
+      if (change === "price")
+        await pool.query("update dishes set price=price+0.01 where id='D0618'");
+      if (change === "slower" || change === "faster")
+        await pool.query("update dishes set prep_minutes=$1 where id='D0618'", [
+          change === "slower" ? 17 : 15,
+        ]);
+      if (change === "expired") now = Date.parse(v.expires_at);
+      const current = await viewCart(p);
+      expect(current?.checkout_eligible).toBe(true);
+      if (change === "slower") expect(current?.eta?.minutes).toBe(29);
+      let id = v.confirmation_id;
+      if (change !== "faster") {
+        await expect(placeOrder(p, id)).rejects.toMatchObject({
+          code: change === "expired" ? "CONFIRMATION_EXPIRED" : "QUOTE_CHANGED",
+        });
+        expect(await count(p.owner)).toBe(0);
+        id = (await previewOrder(p)).confirmation_id;
+        expect(id).not.toBe(v.confirmation_id);
+      }
+      const order = await placeOrder(p, id);
+      expect(order.eta?.minutes).toBe(
+        change === "faster" ? 27 : current?.eta?.minutes,
+      );
+      expect(order.total).toBe(change === "price" ? 272.01 : 272);
+      const stored = (
+        await pool.query(
+          "select confirmation,snapshot,destination from orders where owner=$1",
+          [p.owner],
+        )
+      ).rows;
+      expect(stored).toHaveLength(1);
+      expect(stored[0]).toMatchObject({ confirmation: id, snapshot: order });
+      if (change === "address")
+        expect(stored[0].destination.address).toBe("New delivery address");
+    } finally {
+      timer.mockRestore();
+      await seed();
     }
   },
 );

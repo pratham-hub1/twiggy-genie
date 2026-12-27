@@ -1,5 +1,5 @@
 import { test, expect, beforeAll } from "vitest";
-import { user } from "./helpers.js";
+import { account, user } from "./helpers.js";
 import { pool } from "../server/db/client.js";
 import { seed } from "../server/catalogue/seed.js";
 import { addToCart } from "../server/cart/service.js";
@@ -57,3 +57,98 @@ test("tracking and retrying terminal cancellations never re-enable cancel", asyn
   expect(await trackOrder(p, order.order_id)).toEqual(initial);
   expect(await cancelOrder(p, order.order_id)).toEqual(initial);
 });
+
+test.each([2000, 2000.01])(
+  "G2 ₹%s exact approval and concurrent retries preserve one winning confirmation",
+  async (total) => {
+    const { agent, p } = await account();
+    try {
+      await pool.query("update dishes set price=$1 where id='D0001'", [total]);
+      const cart = await addToCart(p, { dish_id: "D0001" });
+      const preview = await previewOrder(p);
+      const id = preview.confirmation_id;
+      const other = (await previewOrder(p)).confirmation_id;
+      const high = total > 2000;
+      expect(preview.requires_additional_approval).toBe(high);
+      const approve = () =>
+        agent
+          .post("/api/approval/" + id)
+          .set("Origin", "http://127.0.0.1:3000")
+          .send({ approve: true });
+      if (high) {
+        await expect(placeOrder(p, id)).rejects.toMatchObject({
+          code: "APPROVAL_REQUIRED",
+        });
+        await Promise.all([approve().expect(200), approve().expect(200)]);
+        await expect(placeOrder(p, other)).rejects.toMatchObject({
+          code: "APPROVAL_REQUIRED",
+        });
+      } else {
+        await approve().expect(400, { error: "INVALID_ARGUMENT" });
+      }
+      const attempts = await Promise.allSettled([
+        placeOrder(p, id),
+        placeOrder(p, id),
+      ]);
+      const winner = attempts.find((r) => r.status === "fulfilled");
+      if (!winner) throw Error("No placement succeeded");
+      const order = winner.value;
+      expect(
+        attempts.find((r) => r.status === "rejected")?.reason,
+      ).toMatchObject({
+        code: "ALREADY_PLACED",
+        details: { order_id: order.order_id },
+      });
+      await pool.query("update previews set expires=0 where owner=$1", [
+        p.owner,
+      ]);
+      await expect(placeOrder(p, id)).rejects.toMatchObject({
+        code: "ALREADY_PLACED",
+        details: { order_id: order.order_id },
+      });
+      await expect(placeOrder(p, other)).rejects.toMatchObject({
+        code: "DRAFT_ALREADY_FINALIZED",
+      });
+      await expect(placeOrder(await user(), id)).rejects.toMatchObject({
+        code: "CONFIRMATION_INVALID",
+      });
+      const saved = (
+        await pool.query(
+          "select id,draft,confirmation,snapshot from orders where owner=$1",
+          [p.owner],
+        )
+      ).rows;
+      expect(saved).toEqual([
+        {
+          id: order.order_id,
+          draft: cart.cart_id,
+          confirmation: id,
+          snapshot: order,
+        },
+      ]);
+      expect(order).toMatchObject({
+        total,
+        items: preview.cart.items,
+        status: "PLACED",
+      });
+      const approvals = (
+        await pool.query("select * from approvals where owner=$1", [p.owner])
+      ).rows;
+      expect(approvals).toHaveLength(high ? 1 : 0);
+      if (high) {
+        expect(approvals[0]).toMatchObject({
+          preview: id,
+          draft: cart.cart_id,
+          revision: cart.revision,
+          total: "200001",
+          provenance: "page",
+        });
+        expect(Number(approvals[0].approved)).toBeLessThanOrEqual(
+          Date.parse(order.placed_at),
+        );
+      }
+    } finally {
+      await seed();
+    }
+  },
+);

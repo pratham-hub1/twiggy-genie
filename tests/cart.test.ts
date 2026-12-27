@@ -20,6 +20,39 @@ const ref = (c: { cart_id: string; revision: number }) => ({
   cart_id: c.cart_id,
   expected_revision: c.revision,
 });
+test.each([
+  ["lt", 368.01, true],
+  ["lt", 368, false],
+  ["lte", 368, true],
+  ["lte", 367.99, false],
+  ["lt", 300, false],
+] as const)(
+  "DR2 full basket of two ₹184 portions with %s %s",
+  async (operator, amount, allowed) => {
+    const p = await user();
+    const budget = { amount, operator };
+    const cart = await addToCart(p, {
+      dish_id: "D1205",
+      initial_constraints: { budget },
+    });
+    expect(cart.total).toBe(184);
+    const edit = updateCart(p, {
+      ...ref(cart),
+      change: {
+        kind: "set_quantity",
+        line_id: cart.items[0].line_id,
+        quantity: 2,
+      },
+    });
+    if (allowed) await expect(edit).resolves.toMatchObject({ total: 368 });
+    else await expect(edit).rejects.toMatchObject({ code: "BUDGET_EXCEEDED" });
+    expect(await viewCart(p)).toMatchObject({
+      revision: allowed ? 2 : 1,
+      total: allowed ? 368 : 184,
+      constraints: { budget },
+    });
+  },
+);
 test("full total validation and request replay never touch successor", async () => {
   const p = await user(),
     cmd = {
@@ -186,4 +219,31 @@ test("profile and request intersect, unknown restrictions fail closed, repair re
   expect(
     await updateCart(p, { ...ref(c), change: { ...change, quantity: 1 } }),
   ).toMatchObject({ revision: 2, total: 272 });
+});
+
+test("T2 standalone tightening blocks checkout but still permits quantity repair", async () => {
+  const p = await user();
+  const cart = await addToCart(p, { dish_id: "D0005", quantity: 2 });
+  const blocked = await updateCart(p, {
+    ...ref(cart),
+    change: { kind: "set_constraints", constraints: cap(200) },
+  });
+  expect(blocked).toMatchObject({
+    total: 320,
+    checkout_eligible: false,
+    blockers: ["BUDGET_EXCEEDED"],
+  });
+  const repaired = await updateCart(p, {
+    ...ref(blocked!),
+    change: {
+      kind: "set_quantity",
+      line_id: cart.items[0].line_id,
+      quantity: 1,
+    },
+  });
+  expect(repaired).toMatchObject({
+    total: 160,
+    checkout_eligible: true,
+    constraints: cap(200),
+  });
 });
