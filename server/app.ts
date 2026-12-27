@@ -26,6 +26,8 @@ app.use("/api/commerce", commerce);
 app.use("/mcp", mcp);
 import { chat } from "./genie/chat.js";
 app.use("/api/chat", chat);
+import { orders } from "./orders/routes.js";
+app.use("/api/orders", orders);
 app.get("/api/mode", (_req, res) =>
   res.json({ mode: process.env.GENIE_PROVIDER || "offline" }),
 );

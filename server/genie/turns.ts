@@ -286,6 +286,7 @@ export async function saveTurn(
   owner: string,
   eventId: string,
   state: TurnState,
+  display?: { user: string; text: string; trace: string[]; order?: unknown },
 ) {
   await db.transaction(async (tx) => {
     if (
@@ -297,6 +298,22 @@ export async function saveTurn(
       state.pending.issued = await clock(tx);
     }
     await persist(tx, owner, state);
+    if (display) {
+      const pending = state.pending;
+      const entry = {
+        ...display,
+        question: state.revisionOffer?.question.id ?? pending?.id ?? state.request?.diner?.id,
+        summary: pending && "options" in pending
+          ? pending.options.map(o =>
+              (o.alternative ? "Alternative · " : "") +
+              o.quantity + " × " + o.name + " · " + o.restaurant + " · ₹" + o.total)
+          : undefined,
+      };
+      await tx.execute(sql`update conversations set transcript =
+        (case when jsonb_array_length(transcript) >= 30 then transcript - 0 else transcript end)
+        || jsonb_build_array(${JSON.stringify(entry)}::jsonb)
+        where owner=${owner}`);
+    }
     // Save the first answer and its exact preview in the same transaction
     // that makes the second question visible. Never backfill on a replay.
     if (

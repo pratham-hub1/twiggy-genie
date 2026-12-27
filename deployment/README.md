@@ -4,7 +4,9 @@ Use a dedicated Supabase project and a Vercel Hobby project. Check available fre
 
 ## Database
 
-Use the existing migrated, seeded project. For a new project, prepare the ten Drizzle migrations and the catalogue once from a trusted environment. Keep the tables inaccessible to direct Data API roles. Verify RLS, grants and the application migration ledger before serving traffic. The backend uses a trusted server connection and enforces per-user access. Never expose that connection to the browser.
+Use the existing migrated, seeded project. For a new project, prepare all eleven Drizzle migrations and the catalogue once from a trusted environment. Keep the tables inaccessible to direct Data API roles. Verify RLS, grants and the application migration ledger before serving traffic. The backend uses a trusted server connection and enforces per-user access. Never expose that connection to the browser.
+
+Apply `011_web_history.sql` and record it in `public.migrations` before deploying the history routes. The chat displays up to 30 completed exchanges per account. My Orders shows the latest 30 orders and streams active status changes over SSE.
 
 Enable [Supabase Cron](https://supabase.com/docs/guides/cron/quickstart) on the intended project before applying [cron.sql](cron.sql) once in its SQL editor. This step is separate from the Vercel build. The four named schedules can be applied again to update them. Run them under the database owner. Avoid running a local simulator on the hosted database.
 

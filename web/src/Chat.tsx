@@ -5,6 +5,7 @@ import type { Option } from "../../server/genie/options.js";
 import type { EditResult } from "../../server/cart/operations.js";
 import { Cart, deliveryLimit } from "./Cart.js";
 import { api, chatHeaders } from "./api.js";
+import { inProgress, Orders, OrderStatus, useOrders } from "./Orders.js";
 import {
   Revision,
   disclosed,
@@ -31,6 +32,7 @@ function restrictions(l: Limits) {
     .join(" · ");
 }
 type Reply = {
+  summary?: string[];
   revision_terms?: Disclosure;
   comparisons?: ComparisonFact[];
   comparison_intro?: string;
@@ -222,6 +224,11 @@ function matchesPreview(quote: Draft, current: Draft | null) {
   );
 }
 export function Chat() {
+  const [loading, setLoading] = useState(true);
+  const [historyError, setHistoryError] = useState(false);
+  const [showOrders, setShowOrders] = useState(false);
+  const tracking = useOrders();
+  const activeOrders = tracking.orders.filter(inProgress);
   const [messages, setMessages] = useState<Reply[]>([]),
     [input, setInput] = useState(""),
     [busy, setBusy] = useState(false);
@@ -233,6 +240,14 @@ export function Chat() {
     pending = messages.at(-1);
   const [display, setDisplay] = useState<{ id: string; until: number }>();
   const [superseded, setSuperseded] = useState<string>();
+  useEffect(() => {
+    let live = true;
+    void api<{ messages: Reply[] }>("chat/history")
+      .then(({messages}) => { if (live) setMessages(messages); })
+      .catch(() => { if (live) setHistoryError(true); })
+      .finally(() => { if (live) setLoading(false); });
+    return () => { live = false; };
+  }, []);
   const channel = useRef<BroadcastChannel | null>(null);
   useEffect(() => {
     if (typeof BroadcastChannel === "undefined") return;
@@ -272,7 +287,7 @@ export function Chat() {
       !!error ||
       !matchesPreview(preview.cart, cart));
   useEffect(() => {
-    if (busy || !pending?.offer_id || !pending.prompt || staleQuestion) return;
+    if (showOrders || busy || !pending?.offer_id || !pending.prompt || staleQuestion) return;
     const id = pending.prompt.id,
       offer_id = pending.offer_id;
     let live = true;
@@ -309,7 +324,7 @@ export function Chat() {
       document.removeEventListener("visibilitychange", acknowledge);
       clearTimeout(timer);
     };
-  }, [pending, busy, staleQuestion]);
+  }, [pending, busy, staleQuestion, showOrders]);
   const locked =
     staleQuestion ||
     (!!pending?.offer_id &&
@@ -360,9 +375,9 @@ export function Chat() {
     const observer = new ResizeObserver(reveal);
     observer.observe(list);
     return () => observer.disconnect();
-  }, [messages, pending, busy, display]);
+  }, [messages, pending, busy, display, showOrders]);
   async function send(text: string) {
-    if (busy || sending.current || !text.trim()) return;
+    if (loading || busy || sending.current || !text.trim()) return;
     if (
       (locked ||
         stalePreview ||
@@ -420,8 +435,10 @@ export function Chat() {
         current.address = review.address + ", " + review.city;
       }
       Object.assign(current, done);
+      if (done.order) tracking.reload();
       redraw();
     } catch {
+      tracking.reload();
       current.prompt = undefined;
       current.text =
         "I lost the response. Check your live cart and order status before making a new request.";
@@ -434,8 +451,23 @@ export function Chat() {
   return (
     <main className="workspace">
       <section className="chat card">
-        <div ref={feed} className="feed" aria-live="polite">
-          {!messages.length && (
+        <div className="chat-nav">
+          <button aria-pressed={!showOrders} onClick={() => setShowOrders(false)}>Chat</button>
+          <button aria-pressed={showOrders} onClick={() => {
+            setShowOrders(true);
+            tracking.reload();
+          }}>My Orders</button>
+          {activeOrders.length > 0 && <small role="status">
+            {activeOrders.length} live · {activeOrders[0].status.replaceAll("_"," ")}
+          </small>}
+        </div>
+        {tracking.error && <small role="alert">Order updates paused. Reconnecting…</small>}
+        {showOrders && <Orders orders={tracking.orders} disabled={busy || loading || tracking.error}
+          onCancel={(id) => {setShowOrders(false); void send("cancel order " + id);}} />}
+        <div ref={feed} className="feed" hidden={showOrders} aria-live="polite">
+          {loading && <p role="status">Loading your conversation…</p>}
+          {historyError && <p role="alert">History couldn’t load. Refresh to try again.</p>}
+          {!loading && !messages.length && (
             <div className="welcome">
               <div className="spark">✦</div>
               <h1>What sounds good?</h1>
@@ -460,6 +492,7 @@ export function Chat() {
           {messages.map((m, i) => {
             const active = i === messages.length - 1 && !busy;
             const recognized = supported(m);
+            const order = tracking.orders.find(o => o.order_id === m.order?.order_id) ?? m.order;
             const proposal = recognized && m.revision_terms;
             const switching = m.prompt?.kind === "revision_switch";
             const comparisonRows =
@@ -487,6 +520,7 @@ export function Chat() {
                     {m.comparison_intro || m.text || "Checking your request…"}
                   </div>
                 )}
+                {m.summary?.map((line,n) => <small key={n}>{line}</small>)}
                 {!!m.options?.length && recognized && (
                   <section className="suggestions">
                     <b>
@@ -625,24 +659,24 @@ export function Chat() {
                       </button>
                     </div>
                   )}
-                {m.order && (
+                {order && (
                   <div className="review">
-                    <strong>{m.order.status}</strong>
-                    <small>Simulated · {m.order.order_id}</small>
+                    <OrderStatus order={order} />
+                    <small>Simulated · {order.order_id}</small>
                     {active && (
                       <div className="actions">
                         <button
                           onClick={() =>
-                            send("track order " + m.order!.order_id)
+                            send("track order " + order.order_id)
                           }
                         >
                           Track order
                         </button>
-                        {m.order.cancellable && (
+                        {order.cancellable && !tracking.error && (
                           <button
                             className="quiet"
                             onClick={() =>
-                              send("cancel order " + m.order!.order_id)
+                              send("cancel order " + order.order_id)
                             }
                           >
                             Cancel order
@@ -658,6 +692,7 @@ export function Chat() {
         </div>
         <form
           className="composer"
+          hidden={showOrders}
           aria-busy={busy}
           onSubmit={(e) => {
             e.preventDefault();
@@ -665,13 +700,14 @@ export function Chat() {
           }}
         >
           <input
+            disabled={loading}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             aria-label="Message Genie"
             placeholder="Ask Genie for a dish or edit your cart…"
             autoComplete="off"
           />
-          <button disabled={busy || !input.trim()} aria-label="Send">
+          <button disabled={loading || busy || !input.trim()} aria-label="Send">
             ↑
           </button>
         </form>

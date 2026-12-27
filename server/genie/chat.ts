@@ -41,7 +41,7 @@ import { db, clock } from "../db/client.js";
 import { web } from "../identity/routes.js";
 import { type WebPrincipal } from "../identity/service.js";
 import { money, origin, Problem, sameCuisine } from "../values.js";
-import { recordApproval, winningOrderId } from "../checkout/service.js";
+import { readReview, recordApproval, winningOrderId } from "../checkout/service.js";
 import { connect, type Call, type Emit } from "./client.js";
 import { interpret, nextDecision } from "./provider.js";
 import { TurnBudget } from "./decisions.js";
@@ -2314,7 +2314,11 @@ async function handle(
   const claimed =
     approval || (await claimTurn(p.owner, event, !!pending || !!state.placing));
   const budget = new TurnBudget();
-  const session = await connect(p.owner, emit, budget);
+  const tools: string[] = [];
+  const session = await connect(p.owner, (row) => {
+    if (row.type === "tool" && typeof row.name === "string") tools.push(row.name);
+    emit(row);
+  }, budget);
   let trace: Resolution["trace"] | undefined;
   try {
     const send = async <
@@ -2489,7 +2493,10 @@ async function handle(
                   text: "I could not complete this request. Check your cart and order status before retrying.",
                 };
     }
-    await saveTurn(p.owner, event.event_id, state);
+    await saveTurn(p.owner, event.event_id, state, {
+      user: event.text, text: reply.text, trace: tools,
+      order: "order" in reply ? reply.order : undefined,
+    });
     await send(reply, true);
   } finally {
     await session.close();
@@ -2509,6 +2516,47 @@ async function serialized<T>(owner: string, fn: () => Promise<T>) {
   }
 }
 export const chat = Router();
+chat.get("/history", async (req, res) => {
+  const p = await web(req);
+  const messages = await serialized(p.owner, async () => {
+    const [row] = (await db.execute<{
+      state: State;
+      transcript: { question?: string; summary?: string[]; text: string }[];
+    }>(sql`select state, transcript from conversations where owner=${p.owner}`)).rows;
+    if (!row) return [];
+    const state = restoreConversation(row.state);
+    const rows = row.transcript.map(({question, ...message}) => message);
+    const last = rows.at(-1);
+    const id = row.transcript.at(-1)?.question;
+    if (!last || !id || state.placing) return rows;
+    // Prior turns are inert. Only the current server prompt can supply
+    // actionable data. Never recreate an offer or extend its expiry here.
+    const pending = state.pending;
+    const staged = state.revisionOffer?.question;
+    if (staged?.id === id) {
+      const {cart, before, changes, quote} = staged.terms;
+      Object.assign(last, {
+        prompt: {id, kind: staged.kind}, offer_id: quote.offer_id,
+        revision_terms: {cart, before, changes, quote: publicQuote(quote)},
+      });
+    } else if (pending?.id === id) {
+      const prompt = {id, kind: pending.kind};
+      if ("options" in pending) {
+        Object.assign(last, {prompt, options: pending.options, limits: pending.limits,
+          offer_id: pending.offer_id, summary: undefined});
+      } else if (Date.parse(pending.preview.expires_at) > Date.now()) {
+        const review = await readReview(p, pending.preview.confirmation_id);
+        Object.assign(last, {prompt, preview: pending.preview, address: review.address + ", " + review.city});
+      } else {
+        last.text = "This checkout preview expired. Review your cart again.";
+      }
+    } else if (state.request?.diner?.id === id) {
+      Object.assign(last, {prompt: {id, kind: "exclusion"}});
+    }
+    return rows;
+  });
+  res.json({messages});
+});
 chat.get("/safety/:id", async (req, res) => {
   const p = await web(req);
   res.json(await serialized(p.owner, () => safetyReview(p, req.params.id)));

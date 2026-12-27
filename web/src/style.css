@@ -205,6 +205,68 @@ button:disabled {
 .workspace {
   grid-template-columns: minmax(0, 1fr) minmax(300px, 32%);
 }
+.chat [hidden] {
+  display: none;
+}
+.chat-nav {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 10px;
+  margin-bottom: 8px;
+}
+.chat-nav button {
+  white-space: nowrap;
+  padding: 9px 13px;
+  font-size: 14px;
+}
+.chat-nav button[aria-pressed="false"] {
+  background: transparent;
+  color: var(--green);
+}
+.chat-nav small {
+  margin-left: auto;
+  text-align: right;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--green);
+}
+.order-list {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding: 8px;
+}
+.order-list > p { margin-top: 20px; }
+.order-card {
+  padding: 16px;
+  margin: 12px 0;
+  border-radius: 17px;
+  border: 1px solid var(--line);
+  background: white;
+  overflow-wrap: anywhere;
+}
+.order-card small:last-of-type { margin-top: 10px; }
+.order-status {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px;
+  margin: 6px 0 10px;
+  color: var(--green);
+  font-variant-numeric: tabular-nums;
+}
+.progress-rail {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 4px;
+}
+.progress-rail i {
+  flex: 1;
+  height: 5px;
+  background: #dee7db;
+  border-radius: 4px;
+}
+.progress-rail i.reached { background: var(--green); }
 .chat {
   height: calc(100dvh - 124px);
   min-height: 460px;

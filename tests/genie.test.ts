@@ -96,6 +96,44 @@ async function setup(revisions = false) {
     ).rows[0];
   return { p, turn, agent, counts, token };
 }
+test("refresh restores only the owner's current question and never replays checkout", async () => {
+  const { agent, turn, counts } = await setup(true);
+  const other = await setup(true);
+  const history = async () => (await agent.get("/api/chat/history").expect(200)).body.messages;
+  const choice = await turn("Show me Kadai Paneer under ₹300");
+  const [first] = await history();
+  expect(first).toMatchObject({
+    user: "Show me Kadai Paneer under ₹300",
+    text: choice.text,
+    prompt: choice.prompt,
+    trace: expect.arrayContaining(["search_restaurants"]),
+  });
+  const preview = await turn("choose 1", first.prompt.id);
+  const before = await history();
+  expect(before[0].prompt).toBeUndefined();
+  expect(before[1].preview.confirmation_id).toBe(preview.preview.confirmation_id);
+  expect((await counts()).orders).toBe(0);
+  const placed = await turn("yes", before[1].prompt.id);
+  const after = await history();
+  expect(after).toHaveLength(3);
+  expect(JSON.stringify(after)).not.toContain(preview.preview.confirmation_id);
+  expect(after[2].order.order_id).toBe(placed.order.order_id);
+  expect((await counts()).orders).toBe(1);
+  await other.agent.get("/api/chat/history").expect(200, { messages: [] });
+  await other.agent.get("/api/orders").expect(200, { orders: [] });
+  const orders = (await agent.get("/api/orders").expect(200)).body.orders;
+  expect(orders[0].order_id).toBe(placed.order.order_id);
+  expect(orders[0]).not.toHaveProperty("destination");
+  await turn("cancel order " + placed.order.order_id);
+  const live = await agent.get("/api/orders/live").expect(200);
+  expect(live.headers["content-type"]).toContain("text/event-stream");
+  expect(JSON.parse(live.text.split("\n")[0].slice(6))[0]).toMatchObject({
+    status: "CANCELLED", cancellable: false,
+  });
+  await agent.post("/api/auth/logout").send({}).expect(200);
+  for (const path of ["/api/chat/history", "/api/orders", "/api/orders/live"])
+    await agent.get(path).expect(401);
+});
 test.each(["Rs 200", "₹200", "Rs 300", "₹300", "₹300, no peanuts"])(
   "DR2 signed selection retains under %s from search through doubling",
   async (amount) => {
