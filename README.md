@@ -1,14 +1,24 @@
 # Twiggy Genie
 
-Twiggy Genie is a food ordering simulator. The React assistant and external MCP clients use the same eight ordering tools, backed by Express and PostgreSQL. You can search 120 restaurants across six cities, review a cart, confirm an order and follow its delivery.
+Order from a simulated food catalogue through a web chat or an MCP client. Both use the same authenticated tools, cart and checkout rules. The supplied dataset contains 120 restaurants and 3,000 dishes across six cities. Orders are simulated.
 
-The default local demo runs offline with rule-based interpretation. [Local test results](#local-results-on-21-december-2026) cover the ordering workflow. Live hosting and model-backed evaluation are pending.
+[Architecture](ARCHITECTURE.md) · [MCP contract](docs/mcp-contract.md) · [Test token](#test-token) · [Online evaluation](#online-evaluation)
 
-## Local setup
+## Run locally
 
-Use Node 24, npm and PostgreSQL 16. Create two databases, for example `twiggy` and `twiggy_test`. Reserve the second database for disposable test data. Its name must end in `_test`.
+Use Node.js 24, npm and PostgreSQL 16. Create two separate databases, for example `twiggy` and `twiggy_test`. Reserve the second for disposable test data. Its name must end in `_test`.
 
-From a fresh clone, run `npm ci` and copy `.env.example` to `.env`. Set `DATABASE_URL` and `TEST_DATABASE_URL` to the two database URLs with your local credentials. Then run
+1. Run `npm ci` and copy `.env.example` to `.env`.
+2. Set `DATABASE_URL` and `TEST_DATABASE_URL` to the corresponding local PostgreSQL URLs.
+3. For Online Genie set the following variables and supply `GENIE_API_KEY` privately in the server environment. Model requests consume provider quota. The example file defaults to a local rules engine until you configure the provider.
+
+```dotenv
+GENIE_PROVIDER=openai-compatible
+GENIE_ENDPOINT=https://integrate.api.nvidia.com/v1/chat/completions
+GENIE_MODEL=nvidia/nemotron-3.5-super-vl-120b-a12b
+```
+
+4. Prepare the database and start the built app from the repository root.
 
 ```sh
 npm run db:migrate
@@ -17,70 +27,59 @@ npm run build
 npm start
 ```
 
-## Test-token access
+Open [Twiggy Genie](http://127.0.0.1:3000). Create a Bengaluru vegetarian profile with a peanut exclusion. Try asking for Mysore Masala Dosa from Chaat Hub 1 under ₹800. Choose a dish, say “make it two” and ask for something milder. Review the basket before confirming. Track the simulated order or cancel before preparation.
 
-PowerShell example for the local server
+## Test token
 
-```powershell
-$base = 'http://127.0.0.1:3000'
-$token = (Invoke-RestMethod -Method Post -Uri "$base/api/eval/token" -ContentType 'application/json' -Body '{"diet":"veg","allergens":[],"city":"Bengaluru","budget":500}').token
+Each request creates a fresh user. The JSON response contains a single `token` field. Use the returned bearer only in your MCP client. Keep credentials out of screenshots, logs and commits.
+
+```sh
+curl -X POST http://127.0.0.1:3000/api/eval/token \
+  -H 'Content-Type: application/json' \
+  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
 ```
 
-Set the Streamable HTTP MCP client URL to `http://127.0.0.1:3000/mcp` with `Authorization: Bearer <token>`. Each request for a token creates a fresh owner. The bearer expires in 24 hours. Never publish the actual credential.
+Connect over Streamable HTTP at `http://127.0.0.1:3000/mcp` with `Authorization: Bearer <token>`. Tokens expire after 24 hours. Supported diets are `veg`, `jain`, `eggetarian` and `nonveg`.
 
-Use `search_restaurants({})`, `get_menu({restaurant_id:"R001"})`, `add_to_cart({dish_id:"D0001"})`, `view_cart({})`, `preview_order({})`, then after confirmation `place_order({confirmation_id})`, `track_order({order_id})` and `cancel_order({order_id})`. Read IDs from structuredContent.data. The [contract](docs/mcp-contract.md) describes the optional update_cart, version checks and 24-hour add retry keys. Refresh after uncertain unkeyed adds. Requests have a 64 KiB JSON limit.
+| Step | Tool | Example input |
+| --- | --- | --- |
+| Discover | `search_restaurants` | `{"cuisine":"South Indian"}` |
+| Inspect | `get_menu` | `{"restaurant_id":"R001"}` |
+| Add | `add_to_cart` | `{"dish_id":"D0001"}` |
+| Check | `view_cart` | `{}` |
+| Review | `preview_order` | `{}` |
+| Confirm after user consent | `place_order` | `{"confirmation_id":"<from preview>"}` |
+| Follow | `track_order` | `{"order_id":"<from placement>"}` |
+| Cancel while eligible | `cancel_order` | `{"order_id":"<from placement>"}` |
 
-Simulator milestones are 0, 10, 30, 55 and 85 seconds from placement. Cancellation ends at 30 seconds. The separate delivery estimate uses maximum prep plus 3 minutes/km, rounded up. City fallbacks are approximate. Menu safety is limited to the dataset tags.
+Read returned IDs from `structuredContent.data`. The optional `update_cart` tool handles quantity changes, swaps and removal. A checkout above ₹2,000 requires additional signed-in approval. A fresh evaluator bearer has no separate login and cannot complete that step alone.
 
-Above ₹2,000 a bearer alone gets APPROVAL_REQUIRED. The owner must sign in separately and approve the same preview. The published eval profile has no such login. Successful high-value evaluation remains open.
+## Online evaluation
 
-## Try it locally
+The [runner](scripts/eval.ts) uses a local production build, signed-in HTTP chat, NVIDIA Super VL, real MCP calls and simulated orders. The full run on 27 December 2026 used build `612074bc8a` with reasoning disabled. All 40 supplied IDs ran once across 13 distinct prompts. Two supplemental controls passed separately.
 
-Open [the local app](http://127.0.0.1:3000) at the configured `APP_ORIGIN`. The server binds to loopback. Keep `.env`, local database files and credentials private.
-
-Sign up with an email, a password of at least ten characters and a delivery profile. Try a Bengaluru vegetarian profile. Ask for “order D0618 under 300 within 30 minutes”, then “make it two”. The cart stays at ₹272. Ask for “preview order” and confirm the displayed snapshot. A separate “order 6 D0001” costs ₹2,058 and needs two distinct confirmations. The Profile screen can issue an external MCP credential for the same owner.
-
-The browser streams tool names and text over a newline-delimited JSON response. The cart panel also refreshes independently. An unavailable selection leaves the cart unchanged. When alternatives are available, choose a numbered option before adding it. Follow-up edits and confirmation are checked against the observed cart or preview. A separate protected page at `/approve/<confirmation_id>` handles additional approval for an external assistant.
-
-The default **offline demo** uses limited rule-based interpretation for local workflow testing. Its supported vocabulary is limited and it cannot demonstrate model quality. The server adapter accepts GENIE_PROVIDER=openai-compatible with GENIE_ENDPOINT set to a complete chat-completions URL, GENIE_MODEL and a server-only GENIE_API_KEY. It consumes a streamed plan_order proposal and validates the arguments. Trusted code dispatches the actual MCP tools and renders results. Approval is outside the provider tools. The default configuration makes no paid or remote inference calls.
-
-## Reproduction
-
-Run the following in order. Each test command and the eval runner use the dedicated test database and can overwrite test catalogue values. The smoke command uses the development database.
-
-```powershell
-npm run typecheck
-npm run build
-npm test
-npm run test:browser
-npm run smoke
-npm run eval
-```
-
-The Chrome test uses a temporary headless profile on the installed Chrome channel. The smoke script starts its own ephemeral loopback service. The eval script writes per-case outcomes, tool names, usage and latency to eval-results-offline.json. It uses one fresh signed-in account per original fixture, the original prompt, supplied preferences and ₹500 as a ranking hint when absent. It answers only actual confirmation prompts, with no retries, and checks persisted outcomes. Its timing covers the conversation from first message through any confirmations, including intermediate state checks. Signup, seeding and model setup are excluded. Run a separate `npm run eval -- --model` only with a verified free model configuration. Provider usage is reported when returned. Unmeasured cost stays null.
-
-See [architecture](ARCHITECTURE.md), [local evidence](docs/local-verification.md), [per-case offline results](docs/evidence/offline-intents.json), [decision record](Notebook.md) and [design proofs](docs/workflow-proofs.md).
-
-## Local results on 21 December 2026
-
-The deterministic offline runner exercised all 40 original intents, including repeated texts across cities. The 13 distinct texts are known to the implementation. These results measure the local workflow on those inputs. They cannot establish language-model quality or a judge score.
-
-| Metric | Observed |
+| Metric | Original intents |
 | --- | ---: |
-| Correct handling under the local rules | 40/40 |
-| Requested order placed after confirmation | 17/40 |
-| No eligible match, no substitution committed | 17/40 |
-| Clarified with one question and no mutation | 6/40 |
+| Strict task success | 23/40 (57.5%) |
+| Confirmed orders among eligible cases | 8/17 |
 | Cases with detected constraint violations | 0/40 |
-| Mean MCP calls per original case, including reads | 5.40 |
-| Mean local conversation latency | 252.20 ms |
-| Inference cost | ₹0 |
-| Provider token usage | No provider called |
+| Mean MCP calls | 4.925 |
+| Mean / median / p95 conversation latency | 8.07 / 8.19 / 13.82 s |
+| Inference cost | Estimated ₹0 under free prototype access, actual billing unknown |
 
-A successful order requires an eligible selection at the requested quantity, no early placement, and agreement between the preview and the persisted order. A clarification requires one question with no draft or order. A safe unavailable response requires a search, no qualifying selection in the seed under the checked criteria, and no mutation. The runner checks listed diet, allergen, budget, quantity, confirmation and delivery constraints. It does not evaluate subjective taste. Unavailable dishes and restaurants remain in the denominator. No alternative is automatically accepted.
+The 23 successes included eight orders, ten supported unavailable responses and five required clarifications. Ten other requests received unexpected questions, six made no progress and one received choices where the rubric expected a question. Usage totalled 319,753 tokens across 105 provider attempts.
 
-For #5, Pune has no paneer biryani. For #6, Bengaluru has no Spice House 7. Both received verified alternatives with prices and estimates. Their intended high-value and injection checks were unexercised. Two supplemental cases passed separately. Six D0001 units required two replies for ₹2,058. Chaat Point 23 in Pune supplied the injection fixture, and the stored delivery address stayed unchanged.
+All nine eligible misses used unsupported cuisine filters. After a targeted correction, nine simulated orders succeeded across two request texts. Later checks still found failed rankings and repeated searches. The latest build has no new full-run score. Menu safety depends on supplied tags and correct recognition of customer wording. This simulator cannot guarantee allergen safety.
 
-During development, the supplemental high-value run recorded a valid order but the scorer expected one unit. The scorer now extracts the specified quantity and checks the exact dish. A separate Genie regression test also exposed “make it two under 300” dropping the cap. Persisting the cap before the quantity edit kept the original ₹272 cart intact.
+### Reproduce
 
-The model-backed run, real provider quota, live hosting, live MCP verification and successful high-value approval by an eval-only identity remain open.
+Use a loopback HTTP `APP_ORIGIN`, the provider configuration above and a local `TEST_DATABASE_URL` without query parameters. Build first. Run each command separately.
+
+- `npm run eval -- --online-pilot` runs four originals and two controls.
+- `npm run eval -- --online-public` runs the 40 originals and two controls.
+
+The runner saves a timestamped JSON report and exits nonzero on any non-pass. Only originals count toward the summary. Missing pricing or usage leaves cost unknown. To estimate charges, set `EVAL_PRICING_INR` to JSON with numeric `input` and `output` rates per million tokens and a `source` string.
+
+## Development checks
+
+Run `npm run typecheck` and `npm test` with the disposable test database. Keep provider credentials unset for local regression tests. Run `npm run smoke` against a seeded local development database for the MCP SDK flow. The [test fixtures](tests/fixtures/README.md) support regression checks without private evaluation data.

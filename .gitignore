@@ -7,3 +7,19 @@ dist/
 *.zip
 *.log
 eval-results*.json
+
+# Private development records and generated artifacts
+/Notebook.md
+/docs/evidence/
+/docs/superpowers/
+/docs/local-verification.md
+/.vercel/
+/coverage/
+/playwright-report/
+/test-results/
+*.jsonl
+*.tsbuildinfo
+*.pem
+*.key
+.DS_Store
+Thumbs.db
