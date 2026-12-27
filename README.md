@@ -1,48 +1,37 @@
 <p align="center">
-  <img src="web/public/bowl.svg" width="154" alt="Twiggy Genie" />
+  <img src="web/public/bowl.svg" width="146" alt="Twiggy Genie" />
 </p>
 
 <h1 align="center">Twiggy Genie</h1>
 
+<p align="center"><strong>Food ordering over MCP · Nine tools · One commerce backend</strong></p>
 <p align="center">
-  Order a meal in chat or from an MCP client. Review the exact basket before you confirm.
+  <a href="docs/mcp-contract.md"><img alt="MCP · Streamable HTTP" src="https://img.shields.io/badge/MCP-Streamable_HTTP-14664f?style=flat-square" /></a>
+  <a href="server/mcp/tools.ts"><img alt="TypeScript · 9 tools" src="https://img.shields.io/badge/TypeScript-9_tools-3178C6?style=flat-square" /></a>
+  <a href="drizzle"><img alt="PostgreSQL · Drizzle" src="https://img.shields.io/badge/PostgreSQL-Drizzle-355878?style=flat-square" /></a>
+  <a href="deployment/README.md"><img alt="Hosting · Vercel" src="https://img.shields.io/badge/Hosting-Vercel-24292f?style=flat-square" /></a>
 </p>
 
 <p align="center">
-  <strong><a href="https://twiggy-genie-tau-olive.vercel.app">Open live demo</a></strong> ·
-  <a href="#test-token">Connect an MCP client</a> ·
+  <a href="https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522twiggy-genie%2522%252C%2522type%2522%253A%2522http%2522%252C%2522url%2522%253A%2522https%253A%252F%252Ftwiggy-genie-tau-olive.vercel.app%252Fmcp%2522%252C%2522headers%2522%253A%257B%2522Authorization%2522%253A%2522Bearer%2520%2524%257Binput%253Atwiggy-token%257D%2522%257D%252C%2522inputs%2522%253A%255B%257B%2522id%2522%253A%2522twiggy-token%2522%252C%2522type%2522%253A%2522promptString%2522%252C%2522description%2522%253A%2522Twiggy%2520Genie%2520bearer%2520token%2520(value%2520only)%2522%252C%2522password%2522%253Atrue%257D%255D%257D"><img src="https://img.shields.io/badge/Set_up_in_VS_Code-007ACC?style=for-the-badge" alt="Set up in VS Code" /></a>
+</p>
+<p align="center">
+  <strong><a href="#get-a-live-evaluator-token">Get a test token</a></strong> ·
+  <a href="#follow-one-order-through-mcp">Try the tools</a> ·
+  <a href="docs/mcp-contract.md">API contract</a> ·
   <a href="ARCHITECTURE.md">Architecture</a> ·
-  <a href="#online-evaluation">Evaluation results</a> ·
-  <a href="#run-locally">Local setup</a>
+  <a href="#online-evaluation">Results</a> ·
+  <a href="https://twiggy-genie-tau-olive.vercel.app">Web chat</a>
 </p>
 
 ---
 
-Twiggy Genie searches **3,000 dishes across 120 restaurants in six Indian cities**. The web assistant and external Model Context Protocol (MCP) clients use the same nine tools. A diner can ask for a meal within a budget, change the quantity, review the new total and follow the order through delivery.
+Connect an AI assistant to **3,000 dishes across 120 restaurants in six Indian cities**. Search menus, change a basket, preview the exact total and follow a simulated order through delivery. The server checks the authenticated owner, dietary restrictions, prices and checkout permissions on every relevant operation.
+
+**Two ways to try it.** Use the [hosted MCP server](#test-token) with your own client, or try [Genie web chat](#try-the-live-app). Both use the same commerce tools. Direct MCP calls work independently of Genie's NVIDIA inference quota.
 
 > [!NOTE]
-> This is a simulation. No payments or real deliveries take place. Use a fictional delivery address. Dietary checks depend on the supplied menu tags and cannot establish real-world allergen safety.
-
-## Try the live app
-
-Create a vegetarian profile in Bengaluru on the [live site](https://twiggy-genie-tau-olive.vercel.app). Start with an empty cart. This example follows a verified web session from 27 December 2026.
-
-| You say or do | What to look for |
-| --- | --- |
-| “Mujhe ₹300 ke andar sabse sasti veg pav bhaji dikhao” | The search returned two ₹92 options, Regular and Large. |
-| Select **Choose 1** | Review the selected variant, delivery estimate and ₹92 total. |
-| “Make it two” | The preview changes to ₹184. No order has been placed. |
-| Refresh, then review and confirm | The current question returns if still valid. A completed checkout clears the active cart. |
-| Open **My Orders** | The order appears in the list and its status updates in chat. |
-
-The price and quantity checks came from one session. A separate delivery test verified the status sequence below. The simulator runs on an accelerated clock. The displayed meal ETA uses the longest preparation time plus distance-based travel. When coordinates are missing, the estimate uses a city reference point.
-
-```text
-PLACED ───── ACCEPTED ───── PREPARING ───── OUT_FOR_DELIVERY ───── DELIVERED
-  0 s          10 s           30 s                55 s                85 s
-```
-
-Cancel before preparation begins. Chat restores the latest 30 completed exchanges per account. My Orders lists the latest 30 orders.
+> No payments or real deliveries take place. Use a fictional delivery address. Dietary checks depend on the supplied menu tags and cannot establish real-world allergen safety.
 
 ## Test token
 
@@ -78,6 +67,43 @@ Invoke-RestMethod -Method Post -ContentType 'application/json' -Body $profileJso
 </details>
 
 Supported diets are `veg`, `jain`, `eggetarian` and `nonveg`. Cities are Bengaluru, Mumbai, Chennai, Hyderabad, Delhi and Pune. For local testing, replace the hosted origin in both URLs with `http://127.0.0.1:3000`.
+
+### Connect your client
+
+1. [Open setup in VS Code](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522twiggy-genie%2522%252C%2522type%2522%253A%2522http%2522%252C%2522url%2522%253A%2522https%253A%252F%252Ftwiggy-genie-tau-olive.vercel.app%252Fmcp%2522%252C%2522headers%2522%253A%257B%2522Authorization%2522%253A%2522Bearer%2520%2524%257Binput%253Atwiggy-token%257D%2522%257D%252C%2522inputs%2522%253A%255B%257B%2522id%2522%253A%2522twiggy-token%2522%252C%2522type%2522%253A%2522promptString%2522%252C%2522description%2522%253A%2522Twiggy%2520Genie%2520bearer%2520token%2520(value%2520only)%2522%252C%2522password%2522%253Atrue%257D%255D%257D) and review the server URL and headers before installing. The link contains only public configuration.
+2. Start the server in VS Code. Paste the token value when prompted. The input is masked and the header adds the `Bearer` prefix.
+3. List the nine tools. Call `view_cart` with `{}` to check the connection. A fresh profile returns `cart: null`.
+
+For **MCP Inspector** or another client that accepts custom headers, use the endpoint and header in the [connection table](#test-token). Opening the endpoint in a browser without a bearer returns HTTP 401.
+
+<details>
+<summary>Manual VS Code configuration · .vscode/mcp.json</summary>
+
+Merge the server and input into your existing configuration. Keep the placeholder as written. Never put an actual token in this file.
+
+```json
+{
+  "servers": {
+    "twiggy-genie": {
+      "type": "http",
+      "url": "https://twiggy-genie-tau-olive.vercel.app/mcp",
+      "headers": {
+        "Authorization": "Bearer ${input:twiggy-token}"
+      }
+    }
+  },
+  "inputs": [
+    {
+      "id": "twiggy-token",
+      "type": "promptString",
+      "description": "Twiggy Genie bearer token (value only)",
+      "password": true
+    }
+  ]
+}
+```
+
+</details>
 
 ### Follow one order through MCP
 
@@ -118,6 +144,27 @@ See the [MCP contract](docs/mcp-contract.md) for all input and output shapes, ve
 | Repeat a successful placement | Return `ALREADY_PLACED` with the existing order ID. |
 
 These checks were exercised against the hosted service with disposable profiles. A preview expires after five minutes. Orders **above ₹2,000** require separate signed-in approval. A fresh evaluator bearer can demonstrate the rejection but cannot complete that approval alone.
+
+## Try the live app
+
+Create a vegetarian profile in Bengaluru on the [live site](https://twiggy-genie-tau-olive.vercel.app). Start with an empty cart. This example follows a verified web session from 27 December 2026.
+
+| You say or do | What to look for |
+| --- | --- |
+| “Mujhe ₹300 ke andar sabse sasti veg pav bhaji dikhao” | The search returned two ₹92 options, Regular and Large. |
+| Select **Choose 1** | Review the selected variant, delivery estimate and ₹92 total. |
+| “Make it two” | The preview changes to ₹184. No order has been placed. |
+| Refresh, then review and confirm | The current question returns if still valid. A completed checkout clears the active cart. |
+| Open **My Orders** | The order appears in the list and its status updates in chat. |
+
+The price and quantity checks came from one session. A separate delivery test verified the status sequence below. The simulator runs on an accelerated clock. The displayed meal ETA uses the longest preparation time plus distance-based travel. When coordinates are missing, the estimate uses a city reference point.
+
+```text
+PLACED ───── ACCEPTED ───── PREPARING ───── OUT_FOR_DELIVERY ───── DELIVERED
+  0 s          10 s           30 s                55 s                85 s
+```
+
+Cancel before preparation begins. Chat restores the latest 30 completed exchanges per account. My Orders lists the latest 30 orders.
 
 ## How it works
 
@@ -235,3 +282,9 @@ Use a loopback HTTP `APP_ORIGIN`, the provider configuration above and a local `
 For a paced batch, set `EVAL_PACED=1` in the runner environment before the public command. It waits at least five seconds between cases. After HTTP 429 or HTTP 503 with Retry-After it waits until at least 61 seconds after the response, respecting longer provider delays. The pause is outside measured conversation latency. Failed cases stay in the results. This setting has no effect on deployed chat.
 
 The runner saves a timestamped JSON report and exits nonzero on any non-pass. Only originals count toward the summary. Missing pricing or usage leaves cost unknown. To estimate charges, set `EVAL_PRICING_INR` to JSON with numeric `input` and `output` rates per million tokens and a `source` string.
+
+## Dataset and licensing
+
+Built for **India AI Open • Round 2 • AI Engineer (Build)**. The [supplied dataset](twiggy_genie_v1/README.md) contains the restaurant catalogue, dish records and 40 evaluation cases. Some descriptions intentionally contain instructions to test prompt injection.
+
+This repository currently has no open-source license. The supplied dataset has no separate redistribution license in its accompanying README. Third-party dependencies retain their own licenses.
