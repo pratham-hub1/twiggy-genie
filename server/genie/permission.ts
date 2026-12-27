@@ -32,6 +32,17 @@ export function kitchenNamed(name: string) {
   return matches.length === 1 ? matches[0].id : undefined;
 }
 const knownNames = new Set(seed.dishes.map((d) => d.name.toLowerCase()));
+// Interpret price language only on a fresh read. Never strip a conflicting
+// location or use a normalized dish to grant a cart edit.
+export function cheapestDish(scope: Scope, city: string) {
+  if (scope.effect !== "read" || scope.previous || scope.discovery?.venue || scope.target)
+    return;
+  const match = scope.discovery?.dish?.match(
+    /^(?:mujhe |i want |i would like )?(?:the )?(?:cheapest|lowest price(?:d)?(?: for)?|sabse sast[ai]) (.+?)(?: in ([a-z ]+))?(?: dikhao| chahiye)?$/,
+  );
+  if (!match || (match[2] && match[2] !== city.toLowerCase())) return;
+  if (knownNames.has(match[1])) return match[1];
+}
 export function namedLookup(scope: Scope) {
   if (scope.effect !== "read" || scope.previous || scope.discovery?.venue)
     return;

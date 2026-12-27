@@ -45,6 +45,7 @@ type Candidate = Omit<Offer, "reference" | "reasons"> & {
 };
 export type Investigation = {
   initialDish?: string;
+  cheapest?: string;
   assumedBudget?: Limits["budget"];
   goals?: import("./comparison.js").Goals;
   binding: Binding & { destinationRevision: string };
@@ -82,6 +83,7 @@ type Answer =
     }
   | {
       kind: "offers";
+      preferredCuisine?: string;
       mode: "show" | "recommend" | "compare" | "add" | "swap";
       offers: Offer[];
       eligibleCount: number;
@@ -340,6 +342,7 @@ export async function investigate(input: Investigation): Promise<Resolution> {
   const maxOptions = swap ? 1 : Math.min(3, scope.optionCount ?? 3);
   if (!ledger.matches(binding)) return clarify("restriction", true);
   const request = targetFor(scope);
+  if (input.cheapest) request.dish = input.cheapest;
   let name = request.dish;
   const { venue: restaurant, cuisine, minSpice: spice = 0 } = request;
   const needsTarget = !!(name || restaurant || cuisine || spice);
@@ -365,6 +368,7 @@ export async function investigate(input: Investigation): Promise<Resolution> {
     return ref;
   }
   let recoverable = false;
+  let minimum: number | undefined;
   let recoverComparison = false;
   const active = cart?.restaurant_id ? remember(cart.restaurant_id) : undefined;
   try {
@@ -418,6 +422,13 @@ export async function investigate(input: Investigation): Promise<Resolution> {
       !scope.previous &&
       !input.goals;
     let requestedCuisine: string | undefined;
+    // Only explicit preferences may broaden automatically. Do not treat
+    // arbitrary modifiers (e.g. religious restrictions) as cuisine names.
+    let preferredCuisine = mealBrowse && !request.exactOnly
+      ? review.uncovered.trim().match(
+          /^(?:i (?:would )?prefer|i'd prefer|preferably) (thai|korean|italian|mexican|japanese|vietnamese|lebanese)(?: food| cuisine| meals?)?\s*[.,!?]*\s*(?:what do you recommend\??)?$/i,
+        )?.[1]
+      : undefined;
     const orderChoices =
       scope.effect === "add" &&
       !!name &&
@@ -508,8 +519,11 @@ export async function investigate(input: Investigation): Promise<Resolution> {
       return result;
     }
     const hasMatch = () => [...candidates.values()].some((c) => !c.alternative);
+    let rankNow = false;
     const visible = (c: Candidate) =>
-      !c.alternative || ((targetChecked || !!c.alternativeCuisine) && !hasMatch());
+      !c.alternative
+        ? minimum === undefined || c.basket_total === minimum
+        : (targetChecked || !!c.alternativeCuisine) && !hasMatch();
     // One redirect shared by search and menu. The duplicate already spent
     // a model attempt. It supplies no new evidence or extra read budget.
     let redirected = false;
@@ -592,7 +606,7 @@ export async function investigate(input: Investigation): Promise<Resolution> {
         })),
         remaining: {
           attempts: 4 - budget.attempts,
-          reads: Math.min(4 - budget.attempts, 3 - budget.reads),
+          reads: rankNow ? 0 : Math.min(4 - budget.attempts, 3 - budget.reads),
           milliseconds: budget.remaining,
         },
         feedback,
@@ -611,6 +625,7 @@ export async function investigate(input: Investigation): Promise<Resolution> {
     async function searchDishes(args: Filter, reserved = false) {
       const f: Filter = {
         ...args,
+        ...(input.cheapest && { sort_by: "price" }),
         constraints: limits,
         ...searchTerms(request, args.query, args.cuisine),
         city: args.city?.toLowerCase(),
@@ -638,6 +653,21 @@ export async function investigate(input: Investigation): Promise<Resolution> {
       if (request.maxSpice !== undefined)
         f.max_spice_level = Math.min(request.maxSpice, f.max_spice_level ?? 5);
       if (f.max_spice_level === 5) delete f.max_spice_level;
+      // A repeated empty cuisine lookup may change only the cuisine. Keep
+      // the original diet, allergen, price, rating and spice filters.
+      if (
+        requestedCuisine && !request.exactOnly && !preferredCuisine &&
+        !candidates.size && seen.length === 1 && budget.attempts < 4 &&
+        (f.cuisine === requestedCuisine || f.query === requestedCuisine)
+      ) {
+        const first = seen[0];
+        preferredCuisine = requestedCuisine;
+        const other = await readSearch({ ...first, cuisine: undefined, limit: 3 });
+        for (const r of other.restaurants) observe(r, r.matching_dishes);
+        rankNow = candidates.size > 0;
+        feedback = "The cuisine search was empty. Rank the labelled alternatives without changing restrictions.";
+        return;
+      }
       if (seen.some((s) => isDeepStrictEqual(s, f))) {
         redirectRepeat("search");
         return;
@@ -651,7 +681,7 @@ export async function investigate(input: Investigation): Promise<Resolution> {
       );
       // A negative lookup must cover the food itself, not the surrounding
       // conversation. It cannot establish a new positive dish identity.
-      const core = dishHypothesis(scope);
+      const core = input.cheapest ?? dishHypothesis(scope);
       const targeted = checksTarget(
         f,
         core ? { ...request, dish: core } : request,
@@ -661,6 +691,9 @@ export async function investigate(input: Investigation): Promise<Resolution> {
       targetChecked ||= targeted;
       const covers = targeted && !result.has_more;
       complete = targeted && !swap && !input.goals && ledger.covers(filter);
+      // A later partial read of the same target supersedes an earlier miss.
+      // An unrelated alternative search does not replace the target evidence.
+      if (targeted && !complete) emptyDish = false;
       unique =
         !restaurant &&
         covers &&
@@ -704,7 +737,26 @@ export async function investigate(input: Investigation): Promise<Resolution> {
     }
     // Named browsing starts with verified facts, within the same read budget.
     // This lookup cannot supply a ranking, permission or cart edit.
-    if (input.initialDish && recoverable)
+    if (input.cheapest && recoverable) {
+      await searchDishes({ query: input.cheapest, limit: 20 });
+      if (hasMatch()) {
+        // The catalogue sorts eligible dishes before sampling each kitchen.
+        // More samples cannot lower this minimum or authorize an edit.
+        minimum = Math.min(...[...candidates.values()]
+          .filter((c) => !c.alternative).map((c) => c.basket_total));
+        rankNow = true;
+        correctedDish = input.cheapest;
+        feedback = "Rank the lowest-priced verified matches now. Include tied variants when possible.";
+      }
+    } else if (preferredCuisine) {
+      requestedCuisine = preferredCuisine.toLowerCase();
+      await searchDishes({ cuisine: requestedCuisine, limit: 10 });
+      if (!candidates.size) {
+        await searchDishes({ limit: 3 });
+        rankNow = candidates.size > 0;
+        feedback = "The preferred cuisine was unavailable. Rank only labelled alternatives within the same limits.";
+      }
+    } else if (input.initialDish && recoverable)
       await searchDishes({ query: input.initialDish, limit: 10 });
     for (;;) {
       try {
@@ -767,6 +819,8 @@ export async function investigate(input: Investigation): Promise<Resolution> {
         );
         warningSpan = span;
         if (conflict) return clarify(conflict, true);
+        if (rankNow && (d.action === "search" || d.action === "menu"))
+          throw new InvalidDecision();
         if (
           d.action === "propose" &&
           d.candidates.some(
@@ -984,6 +1038,7 @@ export async function investigate(input: Investigation): Promise<Resolution> {
           throw new InvalidDecision();
         return finish({
           kind: "offers",
+          preferredCuisine,
           offers,
           eligibleCount: new Set(
             [...candidates.values()]
@@ -1032,6 +1087,7 @@ export async function investigate(input: Investigation): Promise<Resolution> {
       if (
         !c ||
         c.alternative ||
+        (minimum !== undefined && c.basket_total !== minimum) ||
         latest.get(c.restaurant_id) !== c.read ||
         c.quantity !== units
       )

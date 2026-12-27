@@ -68,6 +68,7 @@ import {
   kitchenFor,
   kitchenNamed,
   namedLookup,
+  cheapestDish,
   type Scope,
 } from "./permission.js";
 import {
@@ -1779,6 +1780,8 @@ async function respond(
     };
     const result = await investigate({
       binding,
+      cheapest:
+        !cart && !grant && !goals && !assumed ? cheapestDish(scope, profile.city) : undefined,
       initialDish:
         !cart && !grant && !goals && !assumed ? namedLookup(scope) : undefined,
       cart,
@@ -1967,7 +1970,9 @@ async function respond(
       option.alternative
         ? {
             outcome: "unavailable",
-            text: "I couldn’t verify the original request. Which alternative would you like?",
+            text: result.preferredCuisine
+              ? `I couldn’t find a matching ${result.preferredCuisine} option. Which alternative would you like?`
+              : "I couldn’t verify the original request. Which alternative would you like?",
           }
         : { outcome: "choice", text: "Which of these dishes would you like?" },
       result.trace,

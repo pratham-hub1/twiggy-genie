@@ -6,7 +6,7 @@ import { app } from "../server/app.js";
 import { seed, source } from "../server/catalogue/seed.js";
 import { account } from "./helpers.js";
 import { connect, type Call } from "../server/genie/client.js";
-import { admit } from "../server/genie/permission.js";
+import { admit, cheapestDish } from "../server/genie/permission.js";
 import { EvidenceLedger } from "../server/genie/evidence.js";
 import { find, projectOffer } from "../server/genie/options.js";
 import { nextDecision } from "../server/genie/provider.js";
@@ -1030,6 +1030,85 @@ test("strict branch cardinality and authority", () => {
 });
 
 const empty = { restaurants: [], has_more: false };
+test.each([
+  "Show me the cheapest Pav Bhaji in Delhi",
+  "Find the cheapest truffle Pav Bhaji",
+  "Find the cheapest Pav Bhaji from Urban Junction 109",
+  "Add Pav Bhaji",
+])("price discovery preserves other locations, qualifiers and effects: %s", (text) => {
+  expect(cheapestDish(admit(text, null), "Bengaluru")).toBeUndefined();
+});
+
+test("interrupted price ranking rechecks only tied minimums and leaves cart empty", async () => {
+  const { agent } = await account();
+  const fake = await scripted(() => stream(search, false));
+  try {
+    const response = await agent.post("/api/chat")
+      .set("Origin", "http://127.0.0.1:3000")
+      .send({ text: "Cheapest Pav Bhaji", event_id: crypto.randomUUID() }).expect(200);
+    const done = JSON.parse(response.text.trim().split("\n").at(-1)!);
+    expect(done.cart).toBeNull();
+    expect(done.investigation.recovered).toBe(true);
+    expect(done.options.map((o: any) => o.dish_id).sort()).toEqual(["D2714", "D2724"]);
+  } finally {
+    fake.close();
+  }
+});
+test.each([
+  "Find the cheapest vegetarian Pav Bhaji in Bengaluru under ₹300",
+  "lowest price pav bhaji",
+  "Mujhe ₹300 ke andar sabse sasti veg pav bhaji dikhao",
+])("price discovery ranks eligible variants before sampling: %s", async (text) => {
+  const { agent } = await account();
+  const fake = await scripted((ctx) => {
+    const c = ctx.candidates.find((item: any) => item.dish_id === "D2724");
+    return stream(c ? pick(c.ref) : stopped);
+  });
+  try {
+    const response = await agent.post("/api/chat")
+      .set("Origin", "http://127.0.0.1:3000")
+      .send({ text, event_id: crypto.randomUUID() }).expect(200);
+    const done = JSON.parse(response.text.trim().split("\n").at(-1)!);
+    expect(done.cart).toBeNull();
+    expect(done.options?.[0]).toMatchObject({
+      dish_id: "D2724", price: 92, alternative: false,
+    });
+  } finally {
+    fake.close();
+  }
+});
+
+test.each([
+  "I would prefer Thai food under ₹300. What do you recommend?",
+  "Jain Thai food, gluten free",
+])("cuisine discovery preserves constraints on repeated searches: %s", async (text) => {
+  const { agent } = await account();
+  const fake = await scripted((ctx) => {
+    const c = ctx.candidates[0];
+    return stream(c ? {
+      ...pick(c.ref),
+      candidates: [{ ref: c.ref, quantity: 1, reasons: ["price"] }],
+    } : { ...search, args: { cuisine: "thai" } });
+  });
+  try {
+    const response = await agent.post("/api/chat")
+      .set("Origin", "http://127.0.0.1:3000")
+      .send({ text, event_id: crypto.randomUUID() })
+      .expect(200);
+    const done = JSON.parse(response.text.trim().split("\n").at(-1)!);
+    expect(done.cart).toBeNull();
+    expect(done.text).toMatch(/Thai.*alternative/i);
+    expect(done.options?.[0].alternative).toBe(true);
+    expect(done.options[0].reasons.join(" ")).toContain("Different cuisine");
+    if (text.startsWith("Jain")) {
+      const dish = source().dishes.find((d) => d.id === done.options[0].dish_id)!;
+      expect(dish.jain_friendly).toBe(true);
+      expect(dish.allergens).not.toContain("gluten");
+    } else expect(done.options[0].price).toBeLessThan(300);
+  } finally {
+    fake.close();
+  }
+});
 test.each([
   ["Jain Thai food, gluten free", "THAI", "D0007"],
   ["vegetarian Korean dinner without dairy under 350", "Korean", "D0001"],

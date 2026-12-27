@@ -34,6 +34,7 @@ export const search = z.strictObject({
   query: label.optional(),
   cuisine: label.optional(),
   max_price: money.optional(),
+  sort_by: z.literal("price").optional(),
   min_rating: rating.optional(),
   min_spice_level: spice.optional(),
   max_spice_level: spice.optional(),
@@ -156,8 +157,10 @@ export async function searchRestaurants(
     const now = await clock(tx);
     const q = f.query?.toLowerCase() ?? "";
     const rank = (d: { price: number; name: string }) =>
-      (q && d.name.toLowerCase() === q ? 0 : 2) +
-      Number(!limits.some((l) => l.budget) && d.price > p.budget);
+      f.sort_by === "price"
+        ? d.price
+        : (q && d.name.toLowerCase() === q ? 0 : 2) +
+          Number(!limits.some((l) => l.budget) && d.price > p.budget);
     const results = rs
       .filter(
         (r) =>
@@ -185,8 +188,8 @@ export async function searchRestaurants(
       .filter((r) => r.matching_dishes.length)
       .sort(
         (a, b) =>
-          Number(b.name.toLowerCase() === q) -
-            Number(a.name.toLowerCase() === q) ||
+          (f.sort_by ? 0 : Number(b.name.toLowerCase() === q) -
+            Number(a.name.toLowerCase() === q)) ||
           rank(a.matching_dishes[0]) - rank(b.matching_dishes[0]),
       );
     return {
