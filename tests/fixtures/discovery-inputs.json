@@ -1,0 +1,246 @@
+{
+  "B": {
+    "text": "Show me Kadai Paneer under ₹300, no peanuts",
+    "fn": "twiggy_search",
+    "scope": {
+      "effect": "read",
+      "target": "kadai paneer",
+      "targetChecked": false,
+      "units": 1,
+      "maxOptions": 3,
+      "limits": {
+        "budget": {
+          "amount": 300,
+          "operator": "lt"
+        },
+        "exclude_allergens": [
+          "peanut"
+        ]
+      },
+      "rules": [
+        {
+          "ref": "ref11",
+          "kind": "budget",
+          "quote": "under ₹300",
+          "value": {
+            "amount": 300,
+            "operator": "lt"
+          }
+        },
+        {
+          "ref": "ref12",
+          "kind": "exclude_allergens",
+          "quote": "no peanuts",
+          "value": [
+            "peanut"
+          ]
+        }
+      ],
+      "min_spice_level": 0
+    },
+    "proposal": {
+      "rule_observations": [
+        {
+          "ref": "ref11",
+          "kind": "budget",
+          "quote": "under ₹300",
+          "value": {
+            "amount": 300,
+            "operator": "lt"
+          }
+        },
+        {
+          "ref": "ref12",
+          "kind": "exclude_allergens",
+          "quote": "no peanuts",
+          "value": [
+            "peanut"
+          ]
+        }
+      ],
+      "args": {
+        "query": "Kadai Paneer",
+        "cuisine": null,
+        "min_rating": null,
+        "min_spice_level": 0,
+        "max_spice_level": null,
+        "limit": 10
+      },
+      "missing": "dish"
+    }
+  },
+  "D": {
+    "text": "order something spicy under ₹300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+    "fn": "twiggy_search",
+    "scope": {
+      "effect": "add",
+      "targetChecked": false,
+      "units": 1,
+      "maxOptions": 3,
+      "limits": {
+        "budget": {
+          "amount": 300,
+          "operator": "lt"
+        },
+        "delivery": {
+          "kind": "max_duration",
+          "operator": "lte",
+          "minutes": 30
+        },
+        "diet": "veg",
+        "exclude_allergens": [
+          "peanut"
+        ]
+      },
+      "rules": [
+        {
+          "ref": "ref27",
+          "kind": "delivery",
+          "quote": "in 30 minutes",
+          "value": {
+            "kind": "max_duration",
+            "operator": "lte",
+            "minutes": 30
+          }
+        },
+        {
+          "ref": "ref28",
+          "kind": "budget",
+          "quote": "under ₹300",
+          "value": {
+            "amount": 300,
+            "operator": "lt"
+          }
+        },
+        {
+          "ref": "ref29",
+          "kind": "exclude_allergens",
+          "quote": "no peanuts",
+          "value": [
+            "peanut"
+          ]
+        },
+        {
+          "ref": "ref30",
+          "kind": "diet",
+          "quote": "I am vegetarian",
+          "value": "veg"
+        }
+      ],
+      "min_spice_level": 4
+    },
+    "proposal": {
+      "rule_observations": [
+        {
+          "ref": "ref27",
+          "kind": "delivery",
+          "quote": "in 30 minutes",
+          "value": {
+            "kind": "max_duration",
+            "operator": "lte",
+            "minutes": 30
+          }
+        },
+        {
+          "ref": "ref28",
+          "kind": "budget",
+          "quote": "under ₹300",
+          "value": {
+            "amount": 300,
+            "operator": "lt"
+          }
+        },
+        {
+          "ref": "ref29",
+          "kind": "exclude_allergens",
+          "quote": "no peanuts",
+          "value": [
+            "peanut"
+          ]
+        },
+        {
+          "ref": "ref30",
+          "kind": "diet",
+          "quote": "I am vegetarian",
+          "value": "veg"
+        }
+      ],
+      "args": {
+        "min_spice_level": 4,
+        "min_rating": null,
+        "cuisine": null,
+        "limit": 10
+      },
+      "missing": "dish"
+    }
+  },
+  "AB": {
+    "text": "Only the ones that arrive within 30 minutes",
+    "fn": "twiggy_search",
+    "scope": {
+      "effect": "read",
+      "targetChecked": false,
+      "units": 1,
+      "maxOptions": 3,
+      "limits": {
+        "delivery": {
+          "kind": "max_duration",
+          "operator": "lte",
+          "minutes": 30
+        }
+      },
+      "rules": [
+        {
+          "ref": "ref24",
+          "kind": "delivery",
+          "quote": "within 30 minutes",
+          "value": {
+            "kind": "max_duration",
+            "operator": "lte",
+            "minutes": 30
+          }
+        }
+      ],
+      "min_spice_level": 0
+    },
+    "proposal": {
+      "rule_observations": [
+        {
+          "ref": "ref24",
+          "kind": "delivery",
+          "quote": "within 30 minutes",
+          "value": {
+            "kind": "max_duration",
+            "operator": "lte",
+            "minutes": 30
+          }
+        }
+      ],
+      "args": {
+        "query": "kadai paneer",
+        "max_spice_level": 5,
+        "min_spice_level": 0,
+        "limit": 10
+      },
+      "missing": "price"
+    }
+  },
+  "G": {
+    "text": "Something cheaper please",
+    "fn": "twiggy_clarify",
+    "scope": {
+      "effect": "read",
+      "targetChecked": false,
+      "units": 1,
+      "maxOptions": 3,
+      "limits": {},
+      "rules": [],
+      "min_spice_level": 0
+    },
+    "proposal": {
+      "rule_observations": [],
+      "field": "budget",
+      "context": "A lower price was requested."
+    }
+  }
+}
