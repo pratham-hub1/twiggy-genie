@@ -14,6 +14,7 @@
 
 <p align="center">
   <strong><a href="#connect-via-mcp">Connect via MCP</a></strong> ·
+  <a href="#verified-with-gemini-via-antigravity">Gemini walkthrough</a> ·
   <a href="#get-a-live-evaluator-token">Get a test token</a> ·
   <a href="#follow-one-order-through-mcp">Try the tools</a> ·
   <a href="docs/mcp-contract.md">API contract</a> ·
@@ -30,6 +31,27 @@ Connect an AI assistant to **3,000 dishes across 120 restaurants in six Indian c
 
 > [!NOTE]
 > No payments or real deliveries take place. Use a fictional delivery address. Dietary checks depend on the supplied menu tags and cannot establish real-world allergen safety.
+
+## Verified with Gemini via Antigravity
+
+Two live checks on the hosted MCP server on 27 December 2026 covered different parts of the ordering flow.
+
+**Pune · Confirmed checkout and delivery tracking**
+
+After confirmation, Gemini placed a simulated order for one **Mysore Masala Dosa (Special)** from Tadka Junction 29 for **₹228**. The saved order matched the checkout preview. Gemini observed these states through repeated tracking calls.
+
+| Time since placement | Status observed | What changed |
+| ---: | --- | --- |
+| 0 s | `PLACED` | The order was still cancellable. |
+| 30 s | `PREPARING` | Preparation started and cancellation closed. |
+| 55 s | `OUT_FOR_DELIVERY` | The order left the restaurant. |
+| 85 s | `DELIVERED` | The simulation finished. |
+
+The quoted ETA was 36 minutes. The simulator advances on an accelerated clock, so the full delivery took **85 seconds**.
+
+**Bengaluru · Price comparison and cart verification**
+
+Gemini compared 13 vegetarian Pav Bhaji variants across three open restaurants. Two at Urban Junction 109 tied at **₹92**. Gemini added the Regular with an 18-minute ETA over the Large at 25 minutes. An independent `view_cart` call confirmed one Regular at ₹92. This check stopped at the cart.
 
 ## Connect via MCP
 
@@ -92,13 +114,11 @@ Keep the token in your client’s secret store. Never include it in the URL or p
 
 ### Try a conversation
 
-Use the same connection for both turns.
+Set your delivery city to **Bengaluru** and use the same connection for both turns.
 
 > Find the cheapest vegetarian Pav Bhaji in Bengaluru under ₹300. Show me the prices and delivery estimates.
 
 > Dono mein se jo jaldi aayega, uska ek portion cart mein add karo. Order abhi mat karna.
-
-**Verified with Gemini via Antigravity.** In a live test, Gemini compared 13 vegetarian Pav Bhaji variants across three open restaurants. Two options at Urban Junction 109 tied at ₹92. The faster one was Regular (18 min vs 25 min for Large). An independent `view_cart` call confirmed one Regular at ₹92. No order was placed.
 
 ### Follow one order through MCP
 
@@ -245,9 +265,14 @@ Application commit [d245a30](https://github.com/pratham-hub1/twiggy-genie/tree/d
 | Aggregate usage and inference cost | Unknown | Unknown |
 | Supplemental controls, excluded from 40 | 1/2 | 2/2 |
 
+<details>
+<summary>Run breakdown, rate limits and scoring notes</summary>
+
 In the first batch, case 2 hit a rate limit. Another 33 cases stopped during cooldown before a provider request could be sent. Those cases also reported trace mismatches between attempted and issued requests. This explains the unusually short latencies. The six passes were one order and five clarifications.
 
 The paced batch passed ten orders, four supported unavailable responses and five required clarifications. Of 21 failures, 17 stopped on rate limits, three asked unexpected questions (IDs 10, 24 and 29), and one timed out (ID 35). A further case recovered after a rate limit and completed an order. All failures remain in the denominator. Missing usage prevents a reliable total cost. Zero detected violations does not establish safety on paths that did not complete.
+
+</details>
 
 <details>
 <summary>Earlier benchmark · 23/40 on build 612074bc8a</summary>
