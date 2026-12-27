@@ -77,6 +77,7 @@ const cart = z.strictObject({
   restaurant_id: str.nullable(),
   constraints,
   checkout_eligible: bool,
+  safety_review_url: z.url().optional(),
   blockers: z.array(str),
 });
 const status = z.enum([
@@ -112,6 +113,7 @@ const details = z.strictObject({
   order_total: money.optional(),
   expires_at: time.optional(),
   approval_url: z.url().optional(),
+  safety_review_url: z.url().optional(),
   order_id: str.optional(),
   status: status.optional(),
 });

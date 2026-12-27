@@ -13,6 +13,8 @@ export const money = z
   .max(1000000000)
   .refine((n) => Math.round(n * 100) / 100 === n);
 export const paise = (n: number) => Math.round(money.parse(n) * 100);
+export const sameCuisine = (a: string, b: string) =>
+  a.toLowerCase() === b.toLowerCase();
 export const point = z.strictObject({
   lat: z.number().min(-90).max(90),
   lng: z.number().min(-180).max(180),

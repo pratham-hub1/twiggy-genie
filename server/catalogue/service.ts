@@ -1,4 +1,4 @@
-import { active } from "../cart/draft.js";
+import { active, effectiveLimits, held, reviewUrl } from "../cart/draft.js";
 import { z } from "zod";
 import { sql } from "drizzle-orm";
 import {
@@ -7,6 +7,7 @@ import {
   allergens,
   money,
   paise,
+  sameCuisine,
   fail,
   type Profile,
 } from "../values.js";
@@ -119,7 +120,8 @@ export async function getMenu(
   const { restaurant_id } = menu.parse(input);
   return db.transaction(async (tx) => {
     const p = await lockProfile(tx, owner);
-    const limits: Limits[] = [(await active(tx, owner))?.limits ?? {}];
+    const draft = await active(tx, owner);
+    const limits: Limits[] = [effectiveLimits(draft)];
     const {
       rs: [r],
       ds,
@@ -128,7 +130,11 @@ export async function getMenu(
     const now = await clock(tx);
     return {
       restaurant: describe(r),
-      dishes: ds.map((d) => describeDish(d, r, p, limits, now)),
+      dishes: ds.map((d) => {
+        const item = describeDish(d, r, p, limits, now);
+        if (draft && held(draft)) item.blockers.push("SAFETY_REVIEW_REQUIRED");
+        return item;
+      }),
     };
   });
 }
@@ -141,10 +147,10 @@ export async function searchRestaurants(
     const p = await lockProfile(tx, owner);
     if (f.city && f.city.toLowerCase() !== p.city.toLowerCase())
       fail("LOCATION_MISMATCH");
-    const limits: Limits[] = [
-      (await active(tx, owner))?.limits ?? {},
-      f.constraints ?? {},
-    ];
+    const draft = await active(tx, owner);
+    if (draft && held(draft))
+      fail("SAFETY_REVIEW_REQUIRED", { safety_review_url: reviewUrl(draft) });
+    const limits: Limits[] = [effectiveLimits(draft), f.constraints ?? {}];
     if (safety(p, limits).length) fail("ALLERGEN_UNVERIFIED");
     const { rs, ds } = await catalogue(tx, undefined, p.city);
     const now = await clock(tx);
@@ -157,7 +163,7 @@ export async function searchRestaurants(
         (r) =>
           r.is_open &&
           r.rating >= (f.min_rating ?? 0) &&
-          (!f.cuisine || r.cuisine.toLowerCase() === f.cuisine.toLowerCase()),
+          (!f.cuisine || sameCuisine(r.cuisine, f.cuisine)),
       )
       .map((r) => {
         const matching_dishes = ds

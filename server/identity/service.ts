@@ -13,14 +13,12 @@ export async function issue(
   tx: Tx | typeof db = db,
 ) {
   const token = randomBytes(32).toString("base64url");
-  await tx
-    .insert(credentials)
-    .values({
-      owner,
-      kind,
-      digest: digest(token),
-      expires: sql`clock_timestamp()+interval '1 day'`,
-    });
+  await tx.insert(credentials).values({
+    owner,
+    kind,
+    digest: digest(token),
+    expires: sql`clock_timestamp()+interval '1 day'`,
+  });
   return token;
 }
 export async function revoke(token: string) {
@@ -55,6 +53,18 @@ export async function lockProfile(tx: Tx, owner: string) {
     .for("update");
   if (!row) throw new Problem("UNAUTHORIZED", undefined, 401);
   return row.profile;
+}
+// Internal only. Writers compare under the same lock used by edit().
+export async function destinationRevision(
+  owner: string,
+  tx: Tx | typeof db = db,
+) {
+  const [row] = await tx
+    .select({ revision: accounts.destinationRevision })
+    .from(accounts)
+    .where(eq(accounts.owner, owner));
+  if (!row) throw new Problem("UNAUTHORIZED", undefined, 401);
+  return String(row.revision);
 }
 export async function edit(owner: string, patch: Partial<Profile>) {
   return db.transaction(async (tx) => {

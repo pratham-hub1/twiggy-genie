@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { catalogue, safety } from "../catalogue/service.js";
 import { estimateEta, passesDelivery, compare } from "../catalogue/eta.js";
 import { type Profile, fail, paise, Problem } from "../values.js";
-import type { Draft } from "./draft.js";
+import { effectiveLimits, held, reviewUrl, type Draft } from "./draft.js";
 import type { Tx } from "../db/client.js";
 export async function loadKitchen(tx: Tx, d: Draft, target?: string) {
   const ids = [...d.lines.map((l) => l.dish_id), ...(target ? [target] : [])];
@@ -25,6 +25,10 @@ export function evaluateCart(
   now: number,
 ) {
   const issues: Problem[] = [];
+  const limits = effectiveLimits(d);
+  const safety_review_url = reviewUrl(d);
+  if (held(d))
+    issues.push(new Problem("SAFETY_REVIEW_REQUIRED", { safety_review_url }));
   const add = (code: string, details?: Record<string, unknown>) =>
     issues.push(new Problem(code, details));
   const dishes = d.lines.map((l) => k.dish(l.dish_id));
@@ -42,8 +46,12 @@ export function evaluateCart(
       });
     if (l.quantity < 1 || l.quantity > 100 || !Number.isInteger(l.quantity))
       fail("INVALID_ARGUMENT", { field: "quantity" });
-    for (const code of safety(p, [d.limits], dish))
-      add(code, { dish_id: dish.id });
+    for (const code of safety(p, [limits], dish))
+      add(code, {
+        dish_id: dish.id,
+        ...(safety_review_url &&
+          code === "ALLERGEN_CONFLICT" && { safety_review_url }),
+      });
     const cost = paise(dish.price) * l.quantity;
     sum += cost;
     if (!Number.isSafeInteger(sum)) fail("INVALID_ARGUMENT");
@@ -77,7 +85,8 @@ export function evaluateCart(
     currency: "INR" as const,
     total,
     eta,
-    constraints: d.limits,
+    constraints: limits,
+    ...(safety_review_url && { safety_review_url }),
     checkout_eligible: !issues.length,
     blockers: [...new Set(issues.map((i) => i.code))],
   };

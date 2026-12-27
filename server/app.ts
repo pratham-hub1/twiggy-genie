@@ -29,7 +29,7 @@ app.use("/api/chat", chat);
 app.get("/api/mode", (_req, res) =>
   res.json({ mode: process.env.GENIE_PROVIDER || "offline" }),
 );
-app.get("/approve/:id", (_req, res) =>
+app.get(["/approve/:id","/safety/:id"], (_req, res) =>
   res.sendFile("dist/web/index.html", { root: process.cwd() }),
 );
 app.use(express.static("dist/web"));
