@@ -2,10 +2,11 @@ import "dotenv/config";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { sql } from "drizzle-orm";
 import pg from "pg";
+import { databaseUrl } from "../hosting.js";
 import { readdirSync, readFileSync } from "node:fs";
 if (!process.env.DATABASE_URL) throw Error("Missing DATABASE_URL");
 export const pool = new pg.Pool({
-  connectionString: process.env.DATABASE_URL,
+  connectionString: databaseUrl(process.env.DATABASE_URL, process.env.VERCEL === "1"),
   ...(process.env.VERCEL === "1" && {
     max: 2,
     idleTimeoutMillis: 5000,

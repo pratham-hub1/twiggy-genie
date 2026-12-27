@@ -35,6 +35,8 @@ Use the repository root, Node.js 24 and the Other framework preset. [vercel.json
 | `GENIE_MODEL` | `nvidia/nemotron-3.5-super-vl-120b-a12b` |
 | `GENIE_API_KEY` | Private NVIDIA credential |
 
+The hosted pooler connection uses `sslmode=verify-full` and the bundled [Supabase Root 2021 CA](https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt). Refresh the public certificate when Supabase rotates its root.
+
 Leave `MCP_INTERNAL_URL`, `PORT` and `TEST_DATABASE_URL` unset. The hosted handler derives the MCP URL from the trusted application origin. Use the same canonical URL in the browser. The function caps its local PostgreSQL pool at two connections per instance. Use the [Supabase connection panel](https://supabase.com/docs/guides/database/connecting-to-postgres) for the project's actual pooler hostname and username.
 
 ## Acceptance checks

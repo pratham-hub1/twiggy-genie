@@ -112,3 +112,16 @@ test("hosted cleanup and simulator run against disposable tables only", async ()
     client.release();
   }
 });
+
+test("hosted Supabase pooler trusts its CA with full hostname verification", async () => {
+  const { databaseUrl } = await import("../server/hosting.js");
+  const { default: pg } = await import("pg");
+  const uri = "postgresql://postgres.test:p%40ss@aws-0-ap-south-1.pooler.supabase.com:6543/postgres?sslmode=verify-full";
+  expect(databaseUrl(uri, false)).toBe(uri);
+  const connectionString = databaseUrl(uri, true);
+  const client = new pg.Client({ connectionString });
+  expect(client.ssl).toMatchObject({ ca: expect.stringContaining("BEGIN CERTIFICATE") });
+  expect(client.ssl).not.toMatchObject({ rejectUnauthorized: false });
+  expect(new URL(connectionString).searchParams.get("sslmode")).toBe("verify-full");
+  expect(new URL(connectionString).password).toBe("p%40ss");
+});

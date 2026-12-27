@@ -23,3 +23,13 @@ export function hostedConfig(env: NodeJS.ProcessEnv) {
     throw Error("Configure the Online Genie NVIDIA provider");
   return { APP_ORIGIN: origin, MCP_INTERNAL_URL: mcp };
 }
+
+// Supabase's pooler uses a private trust root. Scope it to this connection.
+export function databaseUrl(value: string, hosted: boolean) {
+  if (!hosted) return value;
+  const url = new URL(value);
+  if (!url.hostname.endsWith(".pooler.supabase.com")) return value;
+  url.searchParams.set("sslmode", "verify-full");
+  url.searchParams.set("sslrootcert", "deployment/prod-ca-2021.crt");
+  return url.href;
+}

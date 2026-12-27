@@ -7,7 +7,7 @@
   "functions": {
     "api/handler.js": {
       "maxDuration": 120,
-      "includeFiles": "{dist/server/**,twiggy_genie_v1/restaurants.json,twiggy_genie_v1/dishes.json}"
+      "includeFiles": "{dist/server/**,deployment/prod-ca-2021.crt,twiggy_genie_v1/restaurants.json,twiggy_genie_v1/dishes.json}"
     }
   },
   "rewrites": [
