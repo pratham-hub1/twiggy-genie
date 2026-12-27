@@ -4,7 +4,15 @@ import { sql } from "drizzle-orm";
 import pg from "pg";
 import { readdirSync, readFileSync } from "node:fs";
 if (!process.env.DATABASE_URL) throw Error("Missing DATABASE_URL");
-export const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+export const pool = new pg.Pool({
+  connectionString: process.env.DATABASE_URL,
+  ...(process.env.VERCEL === "1" && {
+    max: 2,
+    idleTimeoutMillis: 5000,
+    connectionTimeoutMillis: 10000,
+  }),
+});
+pool.on("error", () => console.error("Idle PostgreSQL connection lost"));
 export const db = drizzle(pool);
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 export async function migrate() {

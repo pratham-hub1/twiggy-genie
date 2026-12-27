@@ -1,0 +1,29 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist/web",
+  "regions": ["bom1"],
+  "functions": {
+    "api/handler.js": {
+      "maxDuration": 120,
+      "includeFiles": "{dist/server/**,twiggy_genie_v1/restaurants.json,twiggy_genie_v1/dishes.json}"
+    }
+  },
+  "rewrites": [
+    { "source": "/mcp", "destination": "/api/handler" },
+    { "source": "/api/:path*", "destination": "/api/handler" },
+    { "source": "/approve/:id", "destination": "/index.html" },
+    { "source": "/safety/:id", "destination": "/index.html" }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "Referrer-Policy", "value": "no-referrer" },
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "X-Frame-Options", "value": "DENY" }
+      ]
+    }
+  ]
+}
