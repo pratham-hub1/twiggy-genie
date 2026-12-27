@@ -1,3 +1,4 @@
+export const chatHeaders = { "X-Genie-Version": "2", "X-Genie-Revisions": "1" };
 export async function api<T>(
   path: string,
   body?: unknown,
@@ -5,7 +6,10 @@ export async function api<T>(
 ): Promise<T> {
   const r = await fetch("/api/" + path, {
     method,
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      ...(path === "chat/offers/display" && chatHeaders),
+    },
     body: JSON.stringify(body),
   });
   const data = await r.json();

@@ -213,6 +213,7 @@ button:disabled {
   padding: 18px;
 }
 .feed {
+  overflow-anchor: none;
   flex: 1;
   overflow-y: auto;
   scrollbar-width: thin;
@@ -251,11 +252,42 @@ button:disabled {
   border: 1px solid var(--line);
   font-weight: 500;
 }
+.suggestions,
+.receipt {
+  margin-top: 12px;
+}
 .option {
-  display: block;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px;
+  align-items: center;
+  padding: 14px 16px;
+  border-radius: 16px;
   width: 100%;
   margin: 8px 0;
   text-align: left;
+}
+.option strong {
+  display: block;
+  font-size: 16px;
+  margin: 8px 0 2px;
+}
+.option small {
+  color: #465d50;
+}
+.option button {
+  padding: 10px 14px;
+}
+.receipt {
+  display: grid;
+  gap: 4px;
+  border-left: 3px solid #ae9561;
+  background: #fff6df;
+  padding: 12px 16px;
+  font-size: 14px;
+}
+.receipt b + span + b {
+  margin-top: 8px;
 }
 .actions {
   justify-content: start;
@@ -417,6 +449,11 @@ article {
   .review {
     padding: 12px;
   }
+  .option {
+    grid-template-columns: 1fr;
+    gap: 8px;
+    padding: 12px;
+  }
   .item {
     gap: 7px;
   }
@@ -425,5 +462,160 @@ article {
   }
   .actions {
     font-size: 14px;
+  }
+}
+
+.revision,
+.comparisons {
+  margin: 10px 0;
+  background: #f4f7ed;
+  border: 1px solid #d4dfca;
+  border-radius: 18px;
+  padding: 18px 20px;
+  line-height: 1.4;
+  max-width: 550px;
+}
+.revision .step {
+  color: #496446;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.revision h3 {
+  margin: 7px 0 0;
+  font-size: 20px;
+  letter-spacing: -0.4px;
+}
+.revision p,
+.comparisons {
+  font-size: 14px;
+}
+.revision dl {
+  border-block: 1px solid #d4dfca;
+  padding: 12px 0;
+  margin: 12px 0;
+}
+.revision dl div,
+.basket {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+.revision dl div + div {
+  margin-top: 8px;
+}
+.revision dt,
+.basket span {
+  font-size: 14px;
+  font-weight: 600;
+}
+.revision dd {
+  margin: 0;
+  font-size: 14px;
+  color: #4c6555;
+}
+.revision dd span {
+  margin: 0 4px;
+}
+.revision dd b,
+.basket strong {
+  color: #134e38;
+}
+.basket strong {
+  font-size: 22px;
+}
+.revision small,
+.comparisons small {
+  color: #4d6255;
+}
+.revision .effect {
+  margin-top: 12px;
+  color: #26523a;
+  font-weight: 500;
+}
+.revision-actions button {
+  min-height: 44px;
+}
+.comparisons {
+  background: #fcf6e8;
+  border-color: #efdfbd;
+}
+.comparisons div {
+  margin: 10px 0;
+  border-top: 1px solid #efdfbd;
+  padding-top: 8px;
+}
+@media (max-width: 540px) {
+  .revision {
+    padding: 14px;
+  }
+  .revision h3 {
+    font-size: 18px;
+  }
+  .revision dl div {
+    display: grid;
+    gap: 1px;
+  }
+  .revision dl {
+    padding: 9px 0;
+    margin: 9px 0;
+  }
+  .revision .effect {
+    margin-top: 8px;
+  }
+  .revision-actions {
+    display: grid;
+    justify-content: stretch;
+    gap: 4px;
+    margin: 8px 0;
+  }
+  .revision-actions button {
+    width: 100%;
+  }
+  .chat {
+    height: calc(100dvh - 112px);
+    min-height: 420px;
+  }
+  .feed {
+    padding-inline: 7px;
+  }
+  .option button {
+    min-height: 44px;
+  }
+}
+@media (max-width: 540px) and (max-height: 700px) {
+  .revision {
+    padding: 10px 12px;
+    line-height: 1.25;
+    margin: 6px 0;
+  }
+  .revision .step {
+    font-size: 11px;
+  }
+  .revision h3 {
+    margin-top: 4px;
+    font-size: 17px;
+  }
+  .revision p,
+  .revision dd,
+  .revision dt {
+    font-size: 13px;
+  }
+  .revision dl {
+    padding: 6px 0;
+    margin: 6px 0;
+  }
+  .revision dl div + div {
+    margin-top: 5px;
+  }
+  .revision-actions {
+    gap: 0;
+    margin: 5px 0;
+  }
+  .revision .effect {
+    margin-top: 4px;
   }
 }

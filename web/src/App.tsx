@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { Chat } from "./Chat.js";
 import { Profile } from "./Profile.js";
 import { Approval } from "./Approval.js";
+import { SafetyReview } from "./SafetyReview.js";
 import type { Profile as Preferences } from "../../server/values.js";
 import { api } from "./api.js";
 import "./style.css";
@@ -19,6 +20,7 @@ function App() {
     void api<{ mode: string }>("mode").then((r) => setMode(r.mode));
   }, []);
   const approval = location.pathname.match(/^\/approve\/([\w-]+)$/)?.[1];
+  const safety = location.pathname.match(/^\/safety\/([\w-]+)$/)?.[1];
   return (
     <>
       <header>
@@ -68,6 +70,8 @@ function App() {
             edit(false);
           }}
         />
+      ) : safety ? (
+        <SafetyReview id={safety} />
       ) : approval ? (
         <Approval id={approval} />
       ) : (

@@ -1,4 +1,14 @@
 import type { Cart as Draft } from "../../server/cart/policy.js";
+import type { Limits } from "../../server/catalogue/service.js";
+export function deliveryLimit(d: NonNullable<Limits["delivery"]>) {
+  return d.kind === "max_duration"
+    ? (d.operator === "lt" ? "Under " : "Within ") + d.minutes + " min"
+    : (d.operator === "lt" ? "Before " : "By ") +
+        new Date(d.at).toLocaleString(undefined, {
+          dateStyle: "medium",
+          timeStyle: "long",
+        });
+}
 export function Cart({ cart }: { cart: Draft | null }) {
   if (!cart?.items.length)
     return (
@@ -37,6 +47,9 @@ export function Cart({ cart }: { cart: Draft | null }) {
           Budget {cart.constraints.budget.operator === "lt" ? "under" : "up to"}{" "}
           ₹{cart.constraints.budget.amount}
         </small>
+      )}
+      {cart.constraints.delivery && (
+        <small>Delivery · {deliveryLimit(cart.constraints.delivery)}</small>
       )}
       {cart.blockers.map((b) => (
         <p role="alert" key={b}>
