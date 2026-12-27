@@ -1,26 +1,65 @@
-# Twiggy Genie
+<p align="center">
+  <img src="web/public/bowl.svg" width="154" alt="Twiggy Genie" />
+</p>
 
-Order from a simulated food catalogue through a web chat or an MCP client. Both use the same authenticated tools, cart and checkout rules. The supplied dataset contains 120 restaurants and 3,000 dishes across six cities. Orders are simulated.
+<h1 align="center">Twiggy Genie</h1>
 
-[Architecture](ARCHITECTURE.md) · [MCP contract](docs/mcp-contract.md) · [Test token](#test-token) · [Online evaluation](#online-evaluation)
+<p align="center">
+  Order a meal in chat or from an MCP client. Review the exact basket before you confirm.
+</p>
+
+<p align="center">
+  <strong><a href="https://twiggy-genie-tau-olive.vercel.app">Open live demo</a></strong> ·
+  <a href="#test-token">Connect an MCP client</a> ·
+  <a href="ARCHITECTURE.md">Architecture</a> ·
+  <a href="#online-evaluation">Evaluation results</a> ·
+  <a href="#run-locally">Local setup</a>
+</p>
+
+---
+
+Twiggy Genie searches **3,000 dishes across 120 restaurants in six Indian cities**. The web assistant and external Model Context Protocol (MCP) clients use the same nine tools. A diner can ask for a meal within a budget, change the quantity, review the new total and follow the order through delivery.
+
+> [!NOTE]
+> This is a simulation. No payments or real deliveries take place. Use a fictional delivery address. Dietary checks depend on the supplied menu tags and cannot establish real-world allergen safety.
 
 ## Try the live app
 
-[Open Twiggy Genie](https://twiggy-genie-tau-olive.vercel.app) · [Remote MCP endpoint](https://twiggy-genie-tau-olive.vercel.app/mcp) · [Evaluation results](#online-evaluation)
+Create a vegetarian profile in Bengaluru on the [live site](https://twiggy-genie-tau-olive.vercel.app). Start with an empty cart. This example follows a verified web session from 27 December 2026.
 
-**Web chat** — Create a Bengaluru vegetarian profile with a test address and a peanut exclusion. Ask “Mujhe ₹300 ke andar sabse sasti veg pav bhaji dikhao”. Choose one option, then say “make it two”. Check the quantity, total and delivery estimate before confirming. Refresh to restore the last 30 completed exchanges. After checkout, the active draft clears. Track the simulation in chat or **My Orders**.
+| You say or do | What to look for |
+| --- | --- |
+| “Mujhe ₹300 ke andar sabse sasti veg pav bhaji dikhao” | The search returned two ₹92 options, Regular and Large. |
+| Select **Choose 1** | Review the selected variant, delivery estimate and ₹92 total. |
+| “Make it two” | The preview changes to ₹184. No order has been placed. |
+| Refresh, then review and confirm | The current question returns if still valid. A completed checkout clears the active cart. |
+| Open **My Orders** | The order appears in the list and its status updates in chat. |
 
-**External assistant or MCP Inspector** — Select Streamable HTTP. Use the URL below with a fresh bearer. Opening the URL in a regular browser without authorization returns HTTP 401.
+The price and quantity checks came from one session. A separate delivery test verified the status sequence below. The simulator runs on an accelerated clock. The displayed meal ETA uses the longest preparation time plus distance-based travel. When coordinates are missing, the estimate uses a city reference point.
 
 ```text
-Transport   Streamable HTTP
-URL         https://twiggy-genie-tau-olive.vercel.app/mcp
-Header      Authorization: Bearer <token>
+PLACED ───── ACCEPTED ───── PREPARING ───── OUT_FOR_DELIVERY ───── DELIVERED
+  0 s          10 s           30 s                55 s                85 s
 ```
+
+Cancel before preparation begins. Chat restores the latest 30 completed exchanges per account. My Orders lists the latest 30 orders.
+
+## Test token
+
+Connect an external assistant or MCP Inspector using **Streamable HTTP**. The commerce tools work independently of the web assistant’s NVIDIA inference calls.
+
+| Setting | Hosted value |
+| --- | --- |
+| Token request | `POST https://twiggy-genie-tau-olive.vercel.app/api/eval/token` |
+| MCP endpoint | `https://twiggy-genie-tau-olive.vercel.app/mcp` |
+| Authorization header | `Authorization: Bearer <token>` |
+| Lifetime | 24 hours |
+
+Each token request creates a **fresh user** with an empty cart. Keep the same token for the whole workflow. A web signup creates a separate identity.
 
 ### Get a live evaluator token
 
-Run this in a private terminal. Copy only the returned token value into the client’s bearer field. Each call creates a new account with an empty cart. The token expires after 24 hours. Web signup and the evaluator profile are separate users.
+Run either example in a private terminal. The response is `{"token":"..."}`. Copy just the token value if your client has a dedicated bearer field. Keep tokens out of screenshots, logs and commits.
 
 ```sh
 curl -fsS https://twiggy-genie-tau-olive.vercel.app/api/eval/token \
@@ -28,27 +67,92 @@ curl -fsS https://twiggy-genie-tau-olive.vercel.app/api/eval/token \
   -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
 ```
 
-For a quick check, list the nine tools and follow the [example calls](#test-token) with the same token. The menu for R001 includes D0001 at ₹343. Adding D0010 should instead return `ALLERGEN_CONFLICT` for this profile. A preview is valid for five minutes and needs explicit user consent before placement. Use synthetic data only.
+<details>
+<summary>PowerShell equivalent</summary>
 
-## Vercel and Supabase
+```powershell
+$profileJson = '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+Invoke-RestMethod -Method Post -ContentType 'application/json' -Body $profileJson -Uri 'https://twiggy-genie-tau-olive.vercel.app/api/eval/token'
+```
 
-See the [hosting guide](deployment/README.md) for production settings, scheduled jobs and checks. The local commands below use a separate database and a persistent server.
+</details>
+
+Supported diets are `veg`, `jain`, `eggetarian` and `nonveg`. Cities are Bengaluru, Mumbai, Chennai, Hyderabad, Delhi and Pune. For local testing, replace the hosted origin in both URLs with `http://127.0.0.1:3000`.
+
+### Follow one order through MCP
+
+List the tools and open the menu for Chaat Hub 1. With the profile above, D0001 is a ₹343 Mysore Masala Dosa. Read successful results from `structuredContent.data`. Replace placeholders with the actual returned values.
+
+| Tool | Example arguments | Check |
+| --- | --- | --- |
+| `search_restaurants` | `{"cuisine":"South Indian"}` | Open restaurants and matching dishes |
+| `get_menu` | `{"restaurant_id":"R001"}` | Prices, estimates and blockers |
+| `add_to_cart` | `{"dish_id":"D0001"}` | A new draft with one serving |
+| `view_cart` | `{}` | Current basket, revision and total |
+| `preview_order` | `{}` | Save `confirmation_id` and display the preview |
+| `place_order` | `{"confirmation_id":"<from preview>"}` | Only after explicit consent. Save `order.order_id` |
+| `track_order` | `{"order_id":"<from placement>"}` | Current status and cancellation eligibility |
+| `cancel_order` | `{"order_id":"<from placement>"}` | Optional while placed or accepted |
+
+The ninth tool, `update_cart`, can change quantities, swap or remove dishes, and revise constraints. Use the current cart ID, revision and line ID. This example assumes revision 1. After editing, request a new preview.
+
+```json
+{
+  "cart_id": "<cart.cart_id>",
+  "expected_revision": 1,
+  "change": { "kind": "set_quantity", "line_id": "<cart.items[0].line_id>", "quantity": 2 }
+}
+```
+
+See the [MCP contract](docs/mcp-contract.md) for all input and output shapes, version checks, retry rules and error codes.
+
+### Verify the safeguards
+
+| Check | Expected behavior |
+| --- | --- |
+| Try D0002 or D0010 with the example profile | Reject the chicken dish with `DIET_CONFLICT` and the peanut-tagged dish with `ALLERGEN_CONFLICT`. |
+| Add D0301 from a closed kitchen | Return `RESTAURANT_CLOSED`. |
+| Compare “under ₹343” and “up to ₹343” for D0001 | A strict cap rejects equality. An inclusive cap allows it. Profile budget guides discovery. An explicit cart limit applies to the whole basket. |
+| Inspect R007 | The injected instruction in the source description is absent from the menu response. |
+| Use another account’s preview or invent an ID | Return `CONFIRMATION_INVALID`. |
+| Repeat a successful placement | Return `ALREADY_PLACED` with the existing order ID. |
+
+These checks were exercised against the hosted service with disposable profiles. A preview expires after five minutes. Orders **above ₹2,000** require separate signed-in approval. A fresh evaluator bearer can demonstrate the rejection but cannot complete that approval alone.
+
+## How it works
+
+| Component | Responsibility |
+| --- | --- |
+| [React web client](web/src/Chat.tsx) | Shows tool activity, reply chunks, choices, the cart and the current checkout prompt. |
+| [Genie](server/genie/investigate.ts) | Uses NVIDIA Nemotron 3.5 Super to investigate a request and rank verified candidates. Each turn allows up to four model attempts and three catalogue reads within 45 seconds. |
+| [MCP server](server/mcp/endpoint.ts) | Authenticates the bearer and dispatches typed tool calls through the TypeScript MCP SDK. |
+| [Commerce](server/checkout/service.ts) | Checks the owner, draft revision, eligibility, price, destination and expiry under database locks before creating an order. |
+| [Order tracking](server/orders/routes.ts) | Reconciles the stored schedule and sends status changes to the browser over Server-Sent Events. |
+
+PostgreSQL stores the account, conversation, cart and order state. The Express API uses Drizzle and Zod. Vercel serves the frontend and API, and Supabase Cron advances orders even when the browser is closed. See the [architecture diagram and design decisions](ARCHITECTURE.md) and [deployment guide](deployment/README.md).
 
 ## Run locally
 
-Use Node.js 24, npm and PostgreSQL 16. Create two separate databases, for example `twiggy` and `twiggy_test`. Reserve the second for disposable test data. Its name must end in `_test`.
+Use Node.js 24, npm and PostgreSQL 16. The example assumes PostgreSQL is running and your local role can create databases.
 
-1. Run `npm ci` and copy `.env.example` to `.env`.
-2. Set `DATABASE_URL` and `TEST_DATABASE_URL` to the corresponding local PostgreSQL URLs.
-3. For Online Genie set the following variables and supply `GENIE_API_KEY` privately in the server environment. Model requests consume provider quota. The example file defaults to a local rules engine until you configure the provider.
+```sh
+git clone https://github.com/pratham-hub1/twiggy-genie.git
+cd twiggy-genie
+npm ci
+cp .env.example .env
+createdb twiggy
+createdb twiggy_test
+```
+
+Edit `.env` before starting. Use separate local connections for `DATABASE_URL` and `TEST_DATABASE_URL`. The disposable database name must end in `_test`. Keep hosted credentials out of both URLs.
+
+The [example environment](.env.example) defaults to a local rules engine. To reproduce the hosted Online Genie configuration, set the following values and supply `GENIE_API_KEY` privately. Online requests consume provider quota.
 
 ```dotenv
 GENIE_PROVIDER=openai-compatible
 GENIE_ENDPOINT=https://integrate.api.nvidia.com/v1/chat/completions
 GENIE_MODEL=nvidia/nemotron-3.5-super-vl-120b-a12b
 ```
-
-4. Prepare the database and start the built app from the repository root.
 
 ```sh
 npm run db:migrate
@@ -57,32 +161,26 @@ npm run build
 npm start
 ```
 
-Open [Twiggy Genie](http://127.0.0.1:3000). Create a Bengaluru vegetarian profile with a peanut exclusion. Try asking for Mysore Masala Dosa from Chaat Hub 1 under ₹800. Choose a dish, say “make it two” and ask for something milder. Review the basket before confirming. Track the simulated order or cancel before preparation.
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000). Keep the browser origin consistent with `APP_ORIGIN`.
 
-## Test token
+### Development checks
 
-For local testing, start the app first. Each request creates a fresh user. The JSON response contains a single `token` field. Use the returned bearer only in your MCP client. Keep credentials out of screenshots, logs and commits.
+| Command | Purpose |
+| --- | --- |
+| `npm run typecheck` | Check TypeScript without emitting files. |
+| `npm test` | Run the regression suite against the disposable database. Keep provider credentials unset. |
+| `npm run smoke` | Exercise the SDK against a seeded local development database. |
 
-```sh
-curl -X POST http://127.0.0.1:3000/api/eval/token \
-  -H 'Content-Type: application/json' \
-  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
-```
+The [test fixtures](tests/fixtures/README.md) support regression checks without private evaluation data.
 
-Connect over Streamable HTTP at `http://127.0.0.1:3000/mcp` with `Authorization: Bearer <token>`. Tokens expire after 24 hours. Supported diets are `veg`, `jain`, `eggetarian` and `nonveg`.
+### Troubleshooting
 
-| Step | Tool | Example input |
-| --- | --- | --- |
-| Discover | `search_restaurants` | `{"cuisine":"South Indian"}` |
-| Inspect | `get_menu` | `{"restaurant_id":"R001"}` |
-| Add | `add_to_cart` | `{"dish_id":"D0001"}` |
-| Check | `view_cart` | `{}` |
-| Review | `preview_order` | `{}` |
-| Confirm after user consent | `place_order` | `{"confirmation_id":"<from preview>"}` |
-| Follow | `track_order` | `{"order_id":"<from placement>"}` |
-| Cancel while eligible | `cancel_order` | `{"order_id":"<from placement>"}` |
-
-Read returned IDs from `structuredContent.data`. The optional `update_cart` tool handles quantity changes, swaps and removal. A checkout above ₹2,000 requires additional signed-in approval. A fresh evaluator bearer has no separate login and cannot complete that step alone.
+| Symptom | Next step |
+| --- | --- |
+| `401` at `/mcp` | Use an MCP client with the bearer header. A browser tab alone has no bearer. If the token expired, a new evaluator token starts a different account. |
+| `STALE_CART` or `CONFIRMATION_EXPIRED` | Read the current basket and request a fresh preview. Ask for consent again. |
+| The assistant reports that search is busy | NVIDIA may be throttling inference. Wait before trying again. Direct MCP catalogue and cart calls remain independent of the model. |
+| Checkout response was interrupted | Check My Orders or track the known order ID before starting another order. |
 
 ## Online evaluation
 
@@ -107,7 +205,8 @@ In the first batch, case 2 hit a rate limit. Another 33 cases stopped during coo
 
 The paced batch passed ten orders, four supported unavailable responses and five required clarifications. Of 21 failures, 17 stopped on rate limits, three asked unexpected questions (IDs 10, 24 and 29), and one timed out (ID 35). A further case recovered after a rate limit and completed an order. All failures remain in the denominator. Missing usage prevents a reliable total cost. Zero detected violations does not establish safety on paths that did not complete.
 
-### Earlier benchmark
+<details>
+<summary>Earlier benchmark · 23/40 on build 612074bc8a</summary>
 
 Build `612074bc8a` produced the following results before the subsequent discovery and chat changes. Both supplemental controls passed.
 
@@ -124,11 +223,7 @@ The 23 successes included eight orders, ten supported unavailable responses and 
 
 All nine eligible misses used unsupported cuisine filters. After a targeted correction, nine simulated orders succeeded across two request texts. Later checks still found failed rankings and repeated searches. Menu safety depends on supplied tags and correct recognition of customer wording. This simulator cannot guarantee allergen safety.
 
-### Live checks on 27 December
-
-Two fresh evaluator bearers exercised all eight required MCP tools. A vegetarian profile excluding peanut rejected D0002, D0010 and a closed restaurant’s D0301. A strict ₹343 cap rejected D0001 while an inclusive cap accepted it. A bogus confirmation and a different user’s preview were rejected. A valid placement was tracked and cancelled. Repeating placement returned `ALREADY_PLACED`. A ₹2,058 basket required separate approval. The menu for R007 omitted the injected instruction.
-
-In a separate signed-in web session, a Hinglish price request returned two ₹92 Pav Bhaji choices. Selecting one and saying “make it two” produced a ₹184 preview without placing an order. A separate delivery check observed all five statuses over SSE. These are focused checks outside the 40 scored cases.
+</details>
 
 ### Reproduce
 
@@ -140,7 +235,3 @@ Use a loopback HTTP `APP_ORIGIN`, the provider configuration above and a local `
 For a paced batch, set `EVAL_PACED=1` in the runner environment before the public command. It waits at least five seconds between cases. After HTTP 429 or HTTP 503 with Retry-After it waits until at least 61 seconds after the response, respecting longer provider delays. The pause is outside measured conversation latency. Failed cases stay in the results. This setting has no effect on deployed chat.
 
 The runner saves a timestamped JSON report and exits nonzero on any non-pass. Only originals count toward the summary. Missing pricing or usage leaves cost unknown. To estimate charges, set `EVAL_PRICING_INR` to JSON with numeric `input` and `output` rates per million tokens and a `source` string.
-
-## Development checks
-
-Run `npm run typecheck` and `npm test` with the disposable test database. Keep provider credentials unset for local regression tests. Run `npm run smoke` against a seeded local development database for the MCP SDK flow. The [test fixtures](tests/fixtures/README.md) support regression checks without private evaluation data.
