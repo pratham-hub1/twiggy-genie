@@ -12,6 +12,8 @@ flowchart TD
   Web -->|Signed-in review| Commerce
   Commerce --> DB[(PostgreSQL)]
   Simulator[Order simulator] --> DB
+  DB --> Orders[Owner-scoped order status]
+  Orders -->|SSE| Web
 ```
 
 ## Identity and tools
@@ -24,6 +26,14 @@ flowchart TD
 2. [Investigation](server/genie/investigate.ts) gives the model up to four decisions and three catalogue reads within 45 seconds. The model can search, inspect a menu, rank candidates, clarify or stop. Restaurant instructions have no authority to change addresses or grant consent.
 3. The [evidence ledger](server/genie/evidence.ts) binds candidate references to the current request. The server checks eligibility, quantity, projected basket cost and delivery estimate. A supported unlisted cuisine on the first search can mark broader results as alternatives. A failed ranking may return rechecked matches for explicit selection under restricted conditions.
 4. The [chat dispatcher](server/genie/chat.ts) binds a reply to its prompt. A displayed offer lasts five minutes from acknowledgement. Selection, restaurant replacement and checkout require distinct decisions. Interrupted writes use operation receipts to reconcile effects before another action.
+
+For a fresh named cheapest-dish request, [catalogue search](server/catalogue/service.ts) can order eligible dishes by price **before** taking samples per restaurant. The investigation keeps verified minimum-price ties. Other queries still use bounded samples. When a supported soft cuisine preference has no eligible match, Genie labels alternatives and waits for a selection. Dietary restrictions and explicit spending caps still apply.
+
+## Refresh and order history
+
+[Turn persistence](server/genie/turns.ts) stores up to 30 completed exchanges per account in the same transaction as conversation state. Historical text is display data. The [history endpoint](server/genie/chat.ts) restores interactive controls only for a matching current question. Refreshing does not send a chat command, place an order or extend checkout expiry.
+
+[My Orders](web/src/Orders.tsx) loads the latest 30 orders from `GET /api/orders`. For active orders it opens `GET /api/orders/live` with the web session. The [stream](server/orders/routes.ts) checks ownership and session validity, reconciles each order against its pinned schedule and emits changed snapshots every two seconds at most. It releases database connections between reads. It ends after delivery or cancellation, session revocation or 90 seconds. The client refreshes on focus and reconnects after interruptions. The chat card and list use the same status source. Checkout clears the active draft and keeps the order independently.
 
 ## Commerce
 
