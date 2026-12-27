@@ -4,6 +4,10 @@ Order from a simulated food catalogue through a web chat or an MCP client. Both 
 
 [Architecture](ARCHITECTURE.md) · [MCP contract](docs/mcp-contract.md) · [Test token](#test-token) · [Online evaluation](#online-evaluation)
 
+## Vercel and Supabase
+
+See the [hosting guide](deployment/README.md) for production settings, scheduled jobs and checks. The local commands below use a separate database and a persistent server.
+
 ## Run locally
 
 Use Node.js 24, npm and PostgreSQL 16. Create two separate databases, for example `twiggy` and `twiggy_test`. Reserve the second for disposable test data. Its name must end in `_test`.

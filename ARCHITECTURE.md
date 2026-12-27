@@ -41,7 +41,9 @@ Above ₹2,000, Genie collects a second answer. External clients must direct the
 
 The [simulator](server/orders/lifecycle.ts) advances through PLACED, ACCEPTED, PREPARING, OUT_FOR_DELIVERY and DELIVERED at 0, 10, 30, 55 and 85 seconds. Tracking and cancellation reconcile elapsed time under lock. Cancellation closes at preparation.
 
-The [current entry point](server/main.ts) binds to loopback and uses timers for order progression and receipt cleanup. Run it as a persistent Node process with PostgreSQL and a same-host HTTPS proxy for remote access. Match `APP_ORIGIN` to the browser origin. The internal MCP URL defaults to loopback on the application port. A serverless deployment needs a compatible entry point and scheduling strategy.
+The [local entry point](server/main.ts) binds to loopback and uses timers for order progression and receipt cleanup. The internal MCP URL defaults to loopback on the application port.
+
+The [Vercel entry point](api/handler.js) exports the same Express app without opening a listener. The frontend is static. Genie connects to the configured HTTPS origin at `/mcp`. [Supabase Cron](deployment/cron.sql) runs the simulator and cleanup independently of function lifetime. Keep the SQL schedule aligned with the TypeScript simulator and receipt retention rules. See the [hosting guide](deployment/README.md).
 
 ## Verification
 
