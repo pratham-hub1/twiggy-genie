@@ -33,19 +33,33 @@ Connect an AI assistant to **3,000 dishes across 120 restaurants in six Indian c
 
 ## Connect via MCP
 
+### Use your own Twiggy account
+
+1. [Sign in or create an account](https://twiggy-genie-tau-olive.vercel.app). Select **Connect via MCP**. You can also switch between **MCP** and **Genie** in the header.
+2. Choose **Generate private token**. For clients that accept `mcpServers` with `serverUrl` and `headers`, select **Copy configuration** and paste the JSON into the client’s private MCP settings. Merge the entry if you already have other servers.
+3. For clients with a setup form, **Copy all details** gives you the server name, transport, URL and authorization header together. You can also copy the URL and token separately. Follow the [manual setup](#connect-your-client) below.
+4. Ask the assistant to show your cart. Compare it with **Live cart** on the MCP dashboard. **Token ready** means a credential was issued. A successful tool call verifies the connection.
+
+Your assistant and Genie share the same profile, cart and orders. Update your delivery city in **Profile** before searching elsewhere. Hide setup to follow the cart and **My Orders**. When the dashboard is open, changes appear automatically. You can cancel an eligible order before preparation.
+
+> [!IMPORTANT]
+> Both copy formats contain a private credential. Only share it with a trusted client. **Clear from screen** removes the displayed setup from the page. It does not clear the clipboard or revoke the token. Signing out ends the web session. A bearer remains valid for up to 24 hours after issuance.
+
+### Connection settings
+
 Use any MCP client that supports **Streamable HTTP** and can send a bearer token in the `Authorization` header.
 
 | Setting | Hosted value |
 | --- | --- |
 | Transport | Streamable HTTP |
-| Token request | `POST https://twiggy-genie-tau-olive.vercel.app/api/eval/token` |
+| Fresh evaluator only | `POST https://twiggy-genie-tau-olive.vercel.app/api/eval/token` |
 | MCP endpoint | `https://twiggy-genie-tau-olive.vercel.app/mcp` |
 | Authorization header | `Authorization: Bearer <token>` |
 | Lifetime | 24 hours |
 
-Each token request creates a **fresh user** with an empty cart. Keep the same token for the whole workflow. A web signup creates a separate identity.
-
 ### Get a live evaluator token
+
+Skip this step if you generated a private token on the website. Each call to `/api/eval/token` creates a **fresh test user** with an empty cart, separate from your web account. Keep the same token for the whole test.
 
 Run either example in a private terminal. The response is `{"token":"..."}`. Copy just the token value if your client has a dedicated bearer field. Keep tokens out of screenshots, logs and commits.
 
@@ -72,7 +86,7 @@ Supported diets are `veg`, `jain`, `eggetarian` and `nonveg`. Cities are Bengalu
 1. Add a remote MCP server using **Streamable HTTP**. Give it a name such as `twiggy-genie`.
 2. Enter `https://twiggy-genie-tau-olive.vercel.app/mcp` as the server URL.
 3. If your client has a bearer token field, paste just the token value. Otherwise, add a header named `Authorization` with the value `Bearer <token>`. Use only one of these methods.
-4. Connect and list the nine tools. Call `view_cart` with `{}`. A fresh profile returns `cart: null` in `structuredContent.data`.
+4. Connect and list the nine tools. Call `view_cart` with `{}`. A fresh evaluator profile returns `cart: null` in `structuredContent.data`.
 
 Keep the token in your client’s secret store. Never include it in the URL or paste it into the conversation.
 
@@ -128,7 +142,7 @@ These checks were exercised against the hosted service with disposable profiles.
 
 ## Try the live app
 
-Create a vegetarian profile in Bengaluru on the [live site](https://twiggy-genie-tau-olive.vercel.app). Start with an empty cart. This example follows a verified web session from 27 December 2026.
+Create a vegetarian profile in Bengaluru on the [live site](https://twiggy-genie-tau-olive.vercel.app) and choose **Open Genie**. Start with an empty cart. This example follows a verified web session from 27 December 2026.
 
 | You say or do | What to look for |
 | --- | --- |
@@ -198,6 +212,8 @@ Open [http://127.0.0.1:3000](http://127.0.0.1:3000). Keep the browser origin con
 | `npm run typecheck` | Check TypeScript without emitting files. |
 | `npm test` | Run the regression suite against the disposable database. Keep provider credentials unset. |
 | `npm run smoke` | Exercise the SDK against a seeded local development database. |
+
+After building, run `node --import tsx scripts/mcp-browser.ts` with Chrome installed and a loopback PostgreSQL test URL at `127.0.0.1` without query parameters. It uses a disposable schema and two browser accounts to check token copying, cross-account isolation, cart changes, cancellation and sign-out.
 
 The [test fixtures](tests/fixtures/README.md) support regression checks without private evaluation data.
 
