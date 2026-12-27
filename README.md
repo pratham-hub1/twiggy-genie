@@ -13,10 +13,8 @@
 </p>
 
 <p align="center">
-  <a href="https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522twiggy-genie%2522%252C%2522type%2522%253A%2522http%2522%252C%2522url%2522%253A%2522https%253A%252F%252Ftwiggy-genie-tau-olive.vercel.app%252Fmcp%2522%252C%2522headers%2522%253A%257B%2522Authorization%2522%253A%2522Bearer%2520%2524%257Binput%253Atwiggy-token%257D%2522%257D%252C%2522inputs%2522%253A%255B%257B%2522id%2522%253A%2522twiggy-token%2522%252C%2522type%2522%253A%2522promptString%2522%252C%2522description%2522%253A%2522Twiggy%2520Genie%2520bearer%2520token%2520(value%2520only)%2522%252C%2522password%2522%253Atrue%257D%255D%257D"><img src="https://img.shields.io/badge/Set_up_in_VS_Code-007ACC?style=for-the-badge" alt="Set up in VS Code" /></a>
-</p>
-<p align="center">
-  <strong><a href="#get-a-live-evaluator-token">Get a test token</a></strong> ·
+  <strong><a href="#connect-via-mcp">Connect via MCP</a></strong> ·
+  <a href="#get-a-live-evaluator-token">Get a test token</a> ·
   <a href="#follow-one-order-through-mcp">Try the tools</a> ·
   <a href="docs/mcp-contract.md">API contract</a> ·
   <a href="ARCHITECTURE.md">Architecture</a> ·
@@ -28,17 +26,18 @@
 
 Connect an AI assistant to **3,000 dishes across 120 restaurants in six Indian cities**. Search menus, change a basket, preview the exact total and follow a simulated order through delivery. The server checks the authenticated owner, dietary restrictions, prices and checkout permissions on every relevant operation.
 
-**Two ways to try it.** Use the [hosted MCP server](#test-token) with your own client, or try [Genie web chat](#try-the-live-app). Both use the same commerce tools. Direct MCP calls work independently of Genie's NVIDIA inference quota.
+**Two ways to try it.** Use the [hosted MCP server](#connect-via-mcp) with your own client, or try [Genie web chat](#try-the-live-app). Both use the same commerce tools. Direct MCP calls work independently of Genie's NVIDIA inference quota.
 
 > [!NOTE]
 > No payments or real deliveries take place. Use a fictional delivery address. Dietary checks depend on the supplied menu tags and cannot establish real-world allergen safety.
 
-## Test token
+## Connect via MCP
 
-Connect an external assistant or MCP Inspector using **Streamable HTTP**. The commerce tools work independently of the web assistant’s NVIDIA inference calls.
+Use any MCP client that supports **Streamable HTTP** and can send a bearer token in the `Authorization` header.
 
 | Setting | Hosted value |
 | --- | --- |
+| Transport | Streamable HTTP |
 | Token request | `POST https://twiggy-genie-tau-olive.vercel.app/api/eval/token` |
 | MCP endpoint | `https://twiggy-genie-tau-olive.vercel.app/mcp` |
 | Authorization header | `Authorization: Bearer <token>` |
@@ -70,44 +69,26 @@ Supported diets are `veg`, `jain`, `eggetarian` and `nonveg`. Cities are Bengalu
 
 ### Connect your client
 
-1. [Open setup in VS Code](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522twiggy-genie%2522%252C%2522type%2522%253A%2522http%2522%252C%2522url%2522%253A%2522https%253A%252F%252Ftwiggy-genie-tau-olive.vercel.app%252Fmcp%2522%252C%2522headers%2522%253A%257B%2522Authorization%2522%253A%2522Bearer%2520%2524%257Binput%253Atwiggy-token%257D%2522%257D%252C%2522inputs%2522%253A%255B%257B%2522id%2522%253A%2522twiggy-token%2522%252C%2522type%2522%253A%2522promptString%2522%252C%2522description%2522%253A%2522Twiggy%2520Genie%2520bearer%2520token%2520(value%2520only)%2522%252C%2522password%2522%253Atrue%257D%255D%257D) and review the server URL and headers before installing. The link contains only public configuration.
-2. Start the server in VS Code. Paste the token value when prompted. The input is masked and the header adds the `Bearer` prefix.
-3. List the nine tools. Call `view_cart` with `{}` to check the connection. A fresh profile returns `cart: null`.
+1. Add a remote MCP server using **Streamable HTTP**. Give it a name such as `twiggy-genie`.
+2. Enter `https://twiggy-genie-tau-olive.vercel.app/mcp` as the server URL.
+3. If your client has a bearer token field, paste just the token value. Otherwise, add a header named `Authorization` with the value `Bearer <token>`. Use only one of these methods.
+4. Connect and list the nine tools. Call `view_cart` with `{}`. A fresh profile returns `cart: null` in `structuredContent.data`.
 
-For **MCP Inspector** or another client that accepts custom headers, use the endpoint and header in the [connection table](#test-token). Opening the endpoint in a browser without a bearer returns HTTP 401.
+Keep the token in your client’s secret store. Never include it in the URL or paste it into the conversation.
 
-<details>
-<summary>Manual VS Code configuration · .vscode/mcp.json</summary>
+### Try a conversation
 
-Merge the server and input into your existing configuration. Keep the placeholder as written. Never put an actual token in this file.
+Use the same connection for both turns.
 
-```json
-{
-  "servers": {
-    "twiggy-genie": {
-      "type": "http",
-      "url": "https://twiggy-genie-tau-olive.vercel.app/mcp",
-      "headers": {
-        "Authorization": "Bearer ${input:twiggy-token}"
-      }
-    }
-  },
-  "inputs": [
-    {
-      "id": "twiggy-token",
-      "type": "promptString",
-      "description": "Twiggy Genie bearer token (value only)",
-      "password": true
-    }
-  ]
-}
-```
+> Find the cheapest vegetarian Pav Bhaji in Bengaluru under ₹300. Show me the prices and delivery estimates.
 
-</details>
+> Dono mein se jo jaldi aayega, uska ek portion cart mein add karo. Order abhi mat karna.
+
+**Verified with Gemini via Antigravity.** In a live test, Gemini compared 13 vegetarian Pav Bhaji variants across three open restaurants. Two options at Urban Junction 109 tied at ₹92. The faster one was Regular (18 min vs 25 min for Large). An independent `view_cart` call confirmed one Regular at ₹92. No order was placed.
 
 ### Follow one order through MCP
 
-List the tools and open the menu for Chaat Hub 1. With the profile above, D0001 is a ₹343 Mysore Masala Dosa. Read successful results from `structuredContent.data`. Replace placeholders with the actual returned values.
+Start with an empty cart for this separate example. If you tried the Pav Bhaji conversation, get a fresh token first. Open the menu for Chaat Hub 1. With the profile above, D0001 is a ₹343 Mysore Masala Dosa. Read successful results from `structuredContent.data`. Replace placeholders with the actual returned values.
 
 | Tool | Example arguments | Check |
 | --- | --- | --- |
