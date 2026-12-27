@@ -46,6 +46,8 @@ if (args.includes("--model") || args.includes("--sealed"))
     "Sealed and model collection require a verified zero-cost provider and a frozen run configuration",
   );
 const online = args.length > 0;
+const paced = online && process.env.EVAL_PACED === "1";
+let waitUntil = 0;
 const cases = online ? onlinePlan(args, publicCases) : publicCases;
 const rates =
   online && process.env.EVAL_PRICING_INR
@@ -251,7 +253,18 @@ async function run(f: Fixture) {
       )
         throw Error("Unexpected provider configuration");
       issued++;
-      return original(input, init);
+      const response = await original(input, init);
+      if (paced) {
+        const retry = response.headers.get("retry-after");
+        if (response.status === 429 || (response.status === 503 && retry !== null)) {
+          const now = Date.now();
+          const until = retry && /^\d+$/.test(retry)
+            ? now + Number(retry) * 1000
+            : Date.parse(retry ?? "");
+          waitUntil = Math.max(waitUntil, now + 61_000, Number.isFinite(until) ? until + 1000 : 0);
+        }
+      }
+      return response;
     }
     const msg = body ? JSON.parse(body) : null;
     const call = msg?.method === "tools/call" ? msg.params : null;
@@ -770,6 +783,12 @@ async function run(f: Fixture) {
 try {
   const rows: Awaited<ReturnType<typeof run>>[] = [];
   for (const f of cases) {
+    // Pause outside the timed conversation. Never resubmit a failed case.
+    if (paced && rows.length) {
+      const delay = Math.max(5000, waitUntil - Date.now());
+      if (delay > 5000) console.log("Provider cooldown (ms)", delay);
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
     const r = await run(f);
     rows.push(r);
     console.log(
@@ -793,6 +812,7 @@ try {
       ".json";
     const metrics = onlineMetrics(results);
     const report = {
+      paced,
       kind: pilot ? "pilot" : "public",
       build,
       provider: "openai-compatible",
