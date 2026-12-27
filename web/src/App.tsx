@@ -7,7 +7,48 @@ import { SafetyReview } from "./SafetyReview.js";
 import type { Profile as Preferences } from "../../server/values.js";
 import { api } from "./api.js";
 import "./style.css";
+import { Choose, McpDashboard } from "./Connect.js";
+import "./connect.css";
+
+function screen() {
+  return location.hash === "#genie"
+    ? "genie"
+    : location.hash === "#mcp"
+      ? "mcp"
+      : "home";
+}
+
 function App() {
+  const [page, setPage] = useState(screen);
+  const [sync] = useState(() =>
+    typeof BroadcastChannel !== "undefined"
+      ? new BroadcastChannel("twiggy-account")
+      : null,
+  );
+  const special = /^\/(approve|safety)\//.test(location.pathname);
+  function go(next: "genie" | "mcp") {
+    edit(false);
+    location.hash = next;
+  }
+  useEffect(() => {
+    function changed() {
+      edit(false);
+      setPage(screen());
+      window.scrollTo(0, 0);
+    }
+    function restore(e: PageTransitionEvent) {
+      if (e.persisted) location.reload();
+    }
+
+    if (sync) sync.onmessage = () => location.reload();
+    window.addEventListener("hashchange", changed);
+    window.addEventListener("pageshow", restore);
+    return () => {
+      sync?.close();
+      window.removeEventListener("hashchange", changed);
+      window.removeEventListener("pageshow", restore);
+    };
+  }, [sync]);
   const [user, set] = useState<Preferences | null>(),
     [editing, edit] = useState(false),
     [mode, setMode] = useState("");
@@ -23,11 +64,27 @@ function App() {
   const safety = location.pathname.match(/^\/safety\/([\w-]+)$/)?.[1];
   return (
     <>
-      <header>
+      <header className={user ? "signed" : ""}>
         <div className="brand">
           <i>✦</i> Twiggy <em>Genie</em>
         </div>
         {mode === "offline" && <small className="tag">Offline demo</small>}
+        {user && !special && (
+          <div className="mode-switch" role="group" aria-label="Ordering mode">
+            <button
+              aria-pressed={!editing && page === "mcp"}
+              onClick={() => go("mcp")}
+            >
+              MCP
+            </button>
+            <button
+              aria-pressed={!editing && page === "genie"}
+              onClick={() => go("genie")}
+            >
+              Genie
+            </button>
+          </div>
+        )}
         {user && (
           <nav>
             <button className="quiet" onClick={() => edit(!editing)}>
@@ -37,6 +94,7 @@ function App() {
               className="quiet"
               onClick={async () => {
                 await api("auth/logout", {});
+                sync?.postMessage("changed");
                 location.reload();
               }}
             >
@@ -60,7 +118,14 @@ function App() {
             </p>
             <img src="/bowl.svg" alt="A bowl of noodles, herbs and chilli" />
           </div>
-          <Profile onDone={load} />
+          <Profile
+            onDone={() => {
+              sync?.postMessage("changed");
+              history.replaceState(null, "", location.pathname);
+              setPage("home");
+              void load();
+            }}
+          />
         </main>
       ) : editing ? (
         <Profile
@@ -74,8 +139,12 @@ function App() {
         <SafetyReview id={safety} />
       ) : approval ? (
         <Approval id={approval} />
-      ) : (
+      ) : page === "genie" ? (
         <Chat />
+      ) : page === "mcp" ? (
+        <McpDashboard />
+      ) : (
+        <Choose go={go} />
       )}
     </>
   );

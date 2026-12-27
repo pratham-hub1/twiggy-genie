@@ -12,6 +12,14 @@ export async function api<T>(
     },
     body: JSON.stringify(body),
   });
+  if (
+    r.status === 401 &&
+    path !== "profile" &&
+    !["auth/login", "auth/signup"].includes(path)
+  ) {
+    location.reload();
+    throw Error("Please sign in again.");
+  }
   const data = await r.json();
   if (!r.ok)
     throw Error(

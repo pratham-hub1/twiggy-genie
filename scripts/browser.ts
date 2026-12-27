@@ -75,6 +75,7 @@ async function verifyOffers(page: Page) {
   await page.getByLabel("Password").fill("local-smoke-password");
   await page.getByLabel("Delivery address").fill("17 Lake Lane");
   await button("Create account").click();
+  await button("Open Genie").click();
   await input.waitFor();
   const query = "show 2 options for Kadai Paneer under 300";
   let release!: () => void;
@@ -348,6 +349,7 @@ async function verifyRevisions(page: Page) {
   await page.getByLabel("Password").fill("local-smoke-password");
   await page.getByLabel("Delivery address").fill("17 Lake Lane");
   await button("Create account").click();
+  await button("Open Genie").click();
   await input.waitFor();
   const { owner } = (
     await pool.query("select owner from accounts where email=$1", [email])
@@ -557,7 +559,7 @@ async function verifyRevisions(page: Page) {
   await approve.click({ trial: true });
   const other = await page.context().newPage();
   try {
-    await other.goto(origin);
+    await other.goto(origin + "/#genie");
     const box = other.getByLabel("Message Genie");
     await box.fill("preview cart");
     await box.press("Enter");
@@ -739,6 +741,7 @@ try {
   await page.getByLabel("Delivery address").fill("17 Lake Lane");
   if (process.argv.includes("--offers")) {
     await button("Create account").click();
+    await button("Open Genie").click();
     const say = async (s: string) => {
       const input = page.getByLabel("Message Genie");
       await input.fill(s);
@@ -811,6 +814,7 @@ try {
       { times: 1 },
     );
     await button("Create account").click();
+    await button("Open Genie").click();
     const input = page.getByLabel("Message Genie");
     await input.waitFor();
     await oldRead;

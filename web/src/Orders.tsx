@@ -20,7 +20,7 @@ const labels: Record<Order["status"], string> = {
 export const inProgress = (order: Order) =>
   order.status !== "DELIVERED" && order.status !== "CANCELLED";
 
-export function useOrders() {
+export function useOrders(watchNew = false) {
   const [orders, setOrders] = useState<Order[]>([]);
   const [error, setError] = useState(false);
   const [revision, refresh] = useState(0);
@@ -32,7 +32,10 @@ export function useOrders() {
       if (closed) return;
       setOrders(rows);
       setError(false);
-      if (!rows.some(inProgress)) stream?.close();
+      if (stream && !rows.some(inProgress)) {
+        stream.close();
+        if (watchNew) refresh((n) => n + 1);
+      }
     }
     function reconnect() {
       stream?.close();
@@ -45,7 +48,13 @@ export function useOrders() {
         const { orders } = await api<{ orders: Order[] }>("orders");
         if (closed) return;
         receive(orders);
-        if (!orders.some(inProgress)) return;
+        if (!orders.some(inProgress)) {
+          if (watchNew)
+            retry = window.setTimeout(() => {
+              if (!document.hidden) refresh((n) => n + 1);
+            }, 5000);
+          return;
+        }
         stream = new EventSource("/api/orders/live");
         stream.onmessage = (event) => receive(JSON.parse(event.data));
         stream.onerror = reconnect;
@@ -60,13 +69,15 @@ export function useOrders() {
     void load();
     const focus = () => refresh((n) => n + 1);
     window.addEventListener("focus", focus);
+    if (watchNew) document.addEventListener("visibilitychange", focus);
     return () => {
       closed = true;
       clearTimeout(retry);
       stream?.close();
       window.removeEventListener("focus", focus);
+      document.removeEventListener("visibilitychange", focus);
     };
-  }, [revision]);
+  }, [revision, watchNew]);
   return { orders, error, reload: () => refresh((n) => n + 1) };
 }
 
