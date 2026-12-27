@@ -12,7 +12,9 @@
     "db:seed": "tsx scripts/seed.ts",
     "smoke": "tsx scripts/smoke.ts",
     "test:browser": "tsx scripts/browser.ts",
-    "eval": "tsx scripts/eval.ts"
+    "eval": "tsx scripts/eval.ts",
+    "eval:blind": "tsx scripts/blind.ts",
+    "eval:compare": "tsx scripts/compare.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3",
